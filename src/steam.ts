@@ -354,6 +354,10 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
   return `**${flags.join(", ")}**${days}`;
 }
 
+const STEAM_EMOJI = "<:steam:1584448785218805881>";
+const FACEIT_EMOJI = "<:faceit:1584448779099312170>";
+const LEETIFY_EMOJI = "<:leetify:1584448781867548763>";
+
 const FACEIT_LEVEL_EMOJIS: Record<number, string> = {
   1: "<:faceit1:1584447063549157507>",
   2: "<:faceit2:1584447065843306557>",
@@ -420,7 +424,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   );
 
   fields.push({
-    name: "Steam Profile",
+    name: `${STEAM_EMOJI} Steam Profile`,
     value: steamLines.join("\n"),
     inline: false,
   });
@@ -434,7 +438,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
       : `https://www.faceit.com/en/players/${faceit.player.nickname}`;
 
     const faceitLines: string[] = [
-      `[**Faceit CS2**](${faceitUrl})`,
+      `${FACEIT_EMOJI} [**Faceit CS2**](${faceitUrl})`,
       `• Nickname: **${faceit.player.nickname}**`,
     ];
     if (cs2?.skill_level != null) {
@@ -461,7 +465,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else {
     fields.push({
       name: "\u200b",
-      value: "**Faceit CS2**\nChưa liên kết hoặc không có dữ liệu.",
+      value: `${FACEIT_EMOJI} **Faceit CS2**\nChưa liên kết hoặc không có dữ liệu.`,
       inline: true,
     });
   }
@@ -469,7 +473,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   // 3. Leetify & Premier info
   if (leetify && (leetify.ranks || leetify.rating)) {
     const lLines: string[] = [
-      `[**Premier & Leetify**](https://leetify.com/app/profile/${steam64Id})`,
+      `${LEETIFY_EMOJI} [**Premier & Leetify**](https://leetify.com/app/profile/${steam64Id})`,
     ];
     if (leetify.ranks?.premier != null) {
       lLines.push(
@@ -508,7 +512,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else {
     fields.push({
       name: "\u200b",
-      value: "**Premier & Leetify**\nProfile ẩn hoặc chưa có dữ liệu Leetify.",
+      value: `${LEETIFY_EMOJI} **Premier & Leetify**\nProfile ẩn hoặc chưa có dữ liệu Leetify.`,
       inline: true,
     });
   }
