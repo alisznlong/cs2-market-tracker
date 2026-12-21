@@ -425,7 +425,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else if (summary?.communityvisibilitystate && summary.communityvisibilitystate !== 3) {
     steamLines.push("• Giờ chơi CS2: *Private*");
   }
-  steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`);
+  steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`, "");
 
   fields.push({
     name: `${STEAM_EMOJI} Steam Profile`,
@@ -474,8 +474,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
       : `https://www.faceit.com/en/players/${faceit.player.nickname}`;
 
     const faceitLines: string[] = [
-      `${FACEIT_EMOJI} [**Faceit CS2**](${faceitUrl})`,
-      `• Nickname: **${faceit.player.nickname}**`,
+      `${FACEIT_EMOJI} **Faceit:** [${faceit.player.nickname}](${faceitUrl})`,
     ];
     if (cs2?.skill_level != null) {
       const levelDisplay =
@@ -501,7 +500,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else {
     fields.push({
       name: "\u200b",
-      value: `${FACEIT_EMOJI} **Faceit CS2**\nChưa liên kết hoặc không có dữ liệu.`,
+      value: `${FACEIT_EMOJI} **Faceit**\nChưa liên kết hoặc không có dữ liệu.`,
       inline: true,
     });
   }
