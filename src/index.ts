@@ -247,7 +247,10 @@ async function handleMarketGetCommand(
   }
 }
 
-function handleBerryHelpCommand(): Response {
+async function handleBerryHelpCommand(
+  interaction: DiscordInteraction,
+  env: Env,
+): Promise<void> {
   const embed = {
     title: "berry's market tracker — Hướng dẫn sử dụng",
     color: 0x5865f2,
@@ -255,7 +258,7 @@ function handleBerryHelpCommand(): Response {
       "Bot hỗ trợ tra giá skin CS2 (CSFloat USD/VND, Buff163 CNY/VND, link 3D Skincraft.gg) và tra cứu hồ sơ player CS2.",
     fields: [
       {
-        name: "1. Tra giá nhanh — `/market-get <query>`",
+        name: "1. Tra giá nhanh — /market-get <query>",
         value: [
           "Gõ tên món đồ + độ mòn, chọn gợi ý hoặc bấm `Enter` luôn:",
           "• `/market-get a1 printstream mw`",
@@ -266,7 +269,7 @@ function handleBerryHelpCommand(): Response {
         inline: false,
       },
       {
-        name: "Mẹo gõ tắt cho `/market-get`",
+        name: "Mẹo gõ tắt cho /market-get",
         value: [
           "**Wear:** `fn`, `mw`, `ft`, `ww`, `bs` • **Variant:** `st`, `sv`",
           "**Phase:** `p1`, `p2`, `p3`, `p4`, `bp`, `ruby`, `sapphire`, `emerald`",
@@ -278,13 +281,13 @@ function handleBerryHelpCommand(): Response {
         inline: false,
       },
       {
-        name: "2. Tra chi tiết từng bước — `/market`",
+        name: "2. Tra chi tiết từng bước — /market",
         value:
           "Chọn lần lượt `type` → `weapon` → `skin` → `wear` → `variant` (nhấn `Tab` để nhảy ô). Hỗ trợ đầy đủ Súng, Dao, Găng tay, Cases, Stickers, Agents, Charms...",
         inline: false,
       },
       {
-        name: "3. Tra cứu player CS2 — `/steam <player>`",
+        name: "3. Tra cứu player CS2 — /steam <player>",
         value: [
           "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
           "• Xem Steam64, Friend code, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
@@ -296,9 +299,8 @@ function handleBerryHelpCommand(): Response {
     footer: { text: "berry's market tracker" },
   };
 
-  return jsonResponse({
-    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-    data: { embeds: [embed] },
+  await editOriginalResponse(env, interaction.token, {
+    embeds: [embed],
   });
 }
 
@@ -484,7 +486,10 @@ export default {
       interaction.type === InteractionType.APPLICATION_COMMAND &&
       interaction.data?.name === "berry-help"
     ) {
-      return handleBerryHelpCommand();
+      ctx.waitUntil(handleBerryHelpCommand(interaction, env));
+      return jsonResponse({
+        type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+      });
     }
 
     return new Response("Unknown interaction", { status: 400 });
