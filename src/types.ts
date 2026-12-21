@@ -5,6 +5,7 @@ export interface Env {
   STEAM_API_KEY?: string;
   LEETIFY_API_KEY?: string;
   FACEIT_API_KEY?: string;
+  CSSTAT_API_KEY?: string;
 }
 
 /**
