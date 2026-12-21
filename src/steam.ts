@@ -425,7 +425,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else if (summary?.communityvisibilitystate && summary.communityvisibilitystate !== 3) {
     steamLines.push("• Giờ chơi CS2: *Private*");
   }
-  steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`, "");
+  steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`, "\u200b");
 
   fields.push({
     name: `${STEAM_EMOJI} Steam Profile`,
@@ -433,8 +433,8 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     inline: false,
   });
 
-  // 2. CS2 info
-  const cs2Lines: string[] = [];
+  // 2. CS2 + CSTracker (2 cột ngang hàng)
+  const cs2Lines: string[] = [`${CS2_EMOJI} **CS2**`];
   if (leetify?.ranks?.premier != null) {
     cs2Lines.push(
       `• Premier: **${leetify.ranks.premier.toLocaleString("en-US")}**`,
@@ -460,12 +460,111 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   }
 
   fields.push({
-    name: `${CS2_EMOJI} CS2`,
+    name: "\u200b",
     value: cs2Lines.join("\n"),
+    inline: true,
+  });
+
+  const ctStats = cstracker?.telemetry?.stats;
+  if (cstracker && (cstracker.trust_rating || ctStats)) {
+    const ctLines: string[] = [
+      `[**CSTracker**](https://cstracker.gg/players/${steam64Id})${cstracker.telemetry?.match_count ? ` (${cstracker.telemetry.match_count} trận)` : ""}`,
+    ];
+
+    const line1Parts: string[] = [];
+    if (cstracker.trust_rating?.score != null) {
+      line1Parts.push(
+        `Trust Score: **${Math.round(cstracker.trust_rating.score)}%**`,
+      );
+    }
+    if (ctStats?.vaclive_count != null) {
+      line1Parts.push(
+        `VAC Live: **${Math.round(ctStats.vaclive_count.value)}**${formatSusTag(ctStats.vaclive_count.sus_factor)}`,
+      );
+    }
+    if (line1Parts.length > 0) {
+      ctLines.push(`• ${line1Parts.join(" | ")}`);
+    }
+
+    const line2Parts: string[] = [];
+    if (ctStats?.kd_ratio) {
+      line2Parts.push(
+        `K/D: **${ctStats.kd_ratio.value.toFixed(2)}**${formatSusTag(ctStats.kd_ratio.sus_factor)}`,
+      );
+    }
+    if (ctStats?.adr) {
+      line2Parts.push(
+        `ADR: **${Math.round(ctStats.adr.value)}**${formatSusTag(ctStats.adr.sus_factor)}`,
+      );
+    }
+    if (line2Parts.length > 0) {
+      ctLines.push(`• ${line2Parts.join(" | ")}`);
+    }
+
+    const line3Parts: string[] = [];
+    if (ctStats?.crosshair_placement_degrees) {
+      line3Parts.push(
+        `Preaim: **${ctStats.crosshair_placement_degrees.value.toFixed(2)}°**${formatSusTag(ctStats.crosshair_placement_degrees.sus_factor)}`,
+      );
+    }
+    if (ctStats?.spotting_to_damage_ms) {
+      line3Parts.push(
+        `TTD: **${Math.round(ctStats.spotting_to_damage_ms.value)}ms**${formatSusTag(ctStats.spotting_to_damage_ms.sus_factor)}`,
+      );
+    }
+    if (ctStats?.accuracy_within_vision_cone_percent) {
+      line3Parts.push(
+        `Accuracy: **${ctStats.accuracy_within_vision_cone_percent.value.toFixed(1)}%**${formatSusTag(ctStats.accuracy_within_vision_cone_percent.sus_factor)}`,
+      );
+    }
+    if (line3Parts.length > 0) {
+      ctLines.push(`• ${line3Parts.join(" | ")}`);
+    }
+
+    const line4Parts: string[] = [];
+    if (ctStats?.average_afk_duration_seconds_per_match) {
+      line4Parts.push(
+        `AFK: **${Math.round(ctStats.average_afk_duration_seconds_per_match.value)}s**${formatSusTag(ctStats.average_afk_duration_seconds_per_match.sus_factor)}`,
+      );
+    }
+    if (ctStats?.average_team_damage_per_match) {
+      line4Parts.push(
+        `Team damage: **${Math.round(ctStats.average_team_damage_per_match.value)}**${formatSusTag(ctStats.average_team_damage_per_match.sus_factor)}`,
+      );
+    }
+    if (line4Parts.length > 0) {
+      ctLines.push(`• ${line4Parts.join(" | ")}`);
+    }
+
+    fields.push({
+      name: "\u200b",
+      value: ctLines.join("\n"),
+      inline: true,
+    });
+  } else {
+    const reason =
+      result.cstrackerStatus === 404
+        ? "Chưa có trận nào được phân tích trên CSTracker."
+        : result.cstrackerStatus === 403
+          ? "Profile ẩn hoặc bị giới hạn trên CSTracker."
+          : result.cstrackerStatus && result.cstrackerStatus >= 400
+            ? `Không lấy được dữ liệu (HTTP ${result.cstrackerStatus}).`
+            : "Chưa có dữ liệu trên CSTracker.";
+    fields.push({
+      name: "\u200b",
+      value: `[**CSTracker**](https://cstracker.gg/players/${steam64Id})\n${reason}`,
+      inline: true,
+    });
+  }
+
+  // Ngắt dòng giữ đúng 2 cột trên (CS2 | CSTracker) và 2 cột dưới (Faceit | Leetify)
+  fields.push({
+    name: "\u200b",
+    value: "\u200b",
     inline: false,
   });
 
-  // 2. Faceit info
+  // 3. Faceit info
   if (faceit?.player) {
     const cs2 = faceit.player.games?.cs2;
     const lt = faceit.stats?.lifetime;
@@ -544,99 +643,6 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
       name: "\u200b",
       value: `${LEETIFY_EMOJI} **Leetify**\nProfile ẩn hoặc chưa có dữ liệu Leetify.`,
       inline: true,
-    });
-  }
-
-  // 4. CSTracker (via csst.at)
-  const ctStats = cstracker?.telemetry?.stats;
-  if (cstracker && (cstracker.trust_rating || ctStats)) {
-    const ctLines: string[] = [
-      `[**CSTracker**](https://cstracker.gg/players/${steam64Id})${cstracker.telemetry?.match_count ? ` (${cstracker.telemetry.match_count} trận)` : ""}`,
-    ];
-
-    const line1Parts: string[] = [];
-    if (cstracker.trust_rating?.score != null) {
-      line1Parts.push(
-        `Trust Score: **${Math.round(cstracker.trust_rating.score)}%**`,
-      );
-    }
-    if (ctStats?.vaclive_count != null) {
-      line1Parts.push(
-        `VAC Live: **${Math.round(ctStats.vaclive_count.value)}**${formatSusTag(ctStats.vaclive_count.sus_factor)}`,
-      );
-    }
-    if (line1Parts.length > 0) {
-      ctLines.push(`• ${line1Parts.join(" | ")}`);
-    }
-
-    const line2Parts: string[] = [];
-    if (ctStats?.kd_ratio) {
-      line2Parts.push(
-        `K/D: **${ctStats.kd_ratio.value.toFixed(2)}**${formatSusTag(ctStats.kd_ratio.sus_factor)}`,
-      );
-    }
-    if (ctStats?.adr) {
-      line2Parts.push(
-        `ADR: **${Math.round(ctStats.adr.value)}**${formatSusTag(ctStats.adr.sus_factor)}`,
-      );
-    }
-    if (line2Parts.length > 0) {
-      ctLines.push(`• ${line2Parts.join(" | ")}`);
-    }
-
-    const line3Parts: string[] = [];
-    if (ctStats?.crosshair_placement_degrees) {
-      line3Parts.push(
-        `Preaim: **${ctStats.crosshair_placement_degrees.value.toFixed(2)}°**${formatSusTag(ctStats.crosshair_placement_degrees.sus_factor)}`,
-      );
-    }
-    if (ctStats?.spotting_to_damage_ms) {
-      line3Parts.push(
-        `TTD: **${Math.round(ctStats.spotting_to_damage_ms.value)}ms**${formatSusTag(ctStats.spotting_to_damage_ms.sus_factor)}`,
-      );
-    }
-    if (ctStats?.accuracy_within_vision_cone_percent) {
-      line3Parts.push(
-        `Accuracy: **${ctStats.accuracy_within_vision_cone_percent.value.toFixed(1)}%**${formatSusTag(ctStats.accuracy_within_vision_cone_percent.sus_factor)}`,
-      );
-    }
-    if (line3Parts.length > 0) {
-      ctLines.push(`• ${line3Parts.join(" | ")}`);
-    }
-
-    const line4Parts: string[] = [];
-    if (ctStats?.average_afk_duration_seconds_per_match) {
-      line4Parts.push(
-        `AFK: **${Math.round(ctStats.average_afk_duration_seconds_per_match.value)}s**${formatSusTag(ctStats.average_afk_duration_seconds_per_match.sus_factor)}`,
-      );
-    }
-    if (ctStats?.average_team_damage_per_match) {
-      line4Parts.push(
-        `Team damage: **${Math.round(ctStats.average_team_damage_per_match.value)}**${formatSusTag(ctStats.average_team_damage_per_match.sus_factor)}`,
-      );
-    }
-    if (line4Parts.length > 0) {
-      ctLines.push(`• ${line4Parts.join(" | ")}`);
-    }
-
-    fields.push({
-      name: "\u200b",
-      value: ctLines.join("\n"),
-      inline: false,
-    });
-  } else {
-    const reason =
-      result.cstrackerStatus === 404
-        ? "Chưa có trận nào được phân tích trên CSTracker."
-        : result.cstrackerStatus === 403
-          ? "Profile ẩn hoặc bị giới hạn trên CSTracker."
-          : result.cstrackerStatus && result.cstrackerStatus >= 400
-            ? `Không lấy được dữ liệu (HTTP ${result.cstrackerStatus}).`
-            : "Chưa có dữ liệu trên CSTracker.";
-    fields.push({
-      name: "\u200b",
-      value: `[**CSTracker**](https://cstracker.gg/players/${steam64Id})\n${reason}`,
-      inline: false,
     });
   }
 
