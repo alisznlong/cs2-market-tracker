@@ -109,6 +109,7 @@ export interface PlayerLookupResult {
   } | null;
   gc: CsstGameCoordinator | null;
   cstracker: CsstCstracker | null;
+  cstrackerStatus?: number;
 }
 
 export async function resolveSteam64Id(
@@ -254,24 +255,32 @@ async function fetchCsstGameCoordinator(
     headers: {
       Authorization: `Bearer ${apiKey}`,
       Accept: "application/json",
+      "User-Agent": "cs2-market-discord-bot/1.0",
     },
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    console.warn(`csst.at game-coordinator ${steam64Id}: ${res.status}`);
+    return null;
+  }
   return (await res.json()) as CsstGameCoordinator;
 }
 
 async function fetchCsstCstracker(
   steam64Id: string,
   apiKey: string,
-): Promise<CsstCstracker | null> {
+): Promise<{ data: CsstCstracker | null; status: number }> {
   const res = await fetch(`${CSSTAT_API_BASE}/${steam64Id}/cstracker`, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       Accept: "application/json",
+      "User-Agent": "cs2-market-discord-bot/1.0",
     },
   });
-  if (!res.ok) return null;
-  return (await res.json()) as CsstCstracker;
+  if (!res.ok) {
+    console.warn(`csst.at cstracker ${steam64Id}: ${res.status}`);
+    return { data: null, status: res.status };
+  }
+  return { data: (await res.json()) as CsstCstracker, status: res.status };
 }
 
 export async function lookupSteamPlayer(
@@ -300,8 +309,13 @@ export async function lookupSteamPlayer(
         : Promise.resolve(null),
       env.CSSTAT_API_KEY
         ? fetchCsstCstracker(steam64Id, env.CSSTAT_API_KEY)
-        : Promise.resolve(null),
+        : Promise.resolve({ data: null, status: 0 }),
     ]);
+
+  const ctResult =
+    cstrackerRes.status === "fulfilled"
+      ? cstrackerRes.value
+      : { data: null, status: 500 };
 
   return {
     steam64Id,
@@ -311,7 +325,8 @@ export async function lookupSteamPlayer(
     leetify: leetifyRes.status === "fulfilled" ? leetifyRes.value : null,
     faceit: faceitRes.status === "fulfilled" ? faceitRes.value : null,
     gc: gcRes.status === "fulfilled" ? gcRes.value : null,
-    cstracker: cstrackerRes.status === "fulfilled" ? cstrackerRes.value : null,
+    cstracker: ctResult.data,
+    cstrackerStatus: ctResult.status,
   };
 }
 
@@ -520,6 +535,20 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     fields.push({
       name: "\u200b",
       value: ctLines.join("\n"),
+      inline: false,
+    });
+  } else {
+    const reason =
+      result.cstrackerStatus === 404
+        ? "Chưa có trận nào được phân tích trên CSTracker."
+        : result.cstrackerStatus === 403
+          ? "Profile ẩn hoặc bị giới hạn trên CSTracker."
+          : result.cstrackerStatus && result.cstrackerStatus >= 400
+            ? `Không lấy được dữ liệu (HTTP ${result.cstrackerStatus}).`
+            : "Chưa có dữ liệu trên CSTracker.";
+    fields.push({
+      name: "\u200b",
+      value: `[**CSTracker**](https://cstracker.gg/players/${steam64Id})\n${reason}`,
       inline: false,
     });
   }
