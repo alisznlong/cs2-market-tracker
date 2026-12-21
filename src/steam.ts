@@ -72,6 +72,11 @@ interface FaceitStats {
 interface CsstGameCoordinator {
   player_level?: number;
   player_cur_xp?: number;
+  commendations?: {
+    friendly?: number;
+    leader?: number;
+    teaching?: number;
+  };
 }
 
 interface CstrackerStatMetric {
@@ -357,6 +362,10 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
 const STEAM_EMOJI = "<:steam:1584448785218805881>";
 const FACEIT_EMOJI = "<:faceit:1584448779099312170>";
 const LEETIFY_EMOJI = "<:leetify:1584448781867548763>";
+const CS2_EMOJI = "<:cs2:1584451644085637241>";
+const FRIENDLY_EMOJI = "<:friendly:1584451262542389299>";
+const LEADER_EMOJI = "<:leader:1584451295711072438>";
+const TEACHER_EMOJI = "<:teacher:1584451298030522501>";
 
 const FACEIT_LEVEL_EMOJIS: Record<number, string> = {
   1: "<:faceit1:1584447063549157507>",
@@ -399,8 +408,9 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   // 1. Steam info
   const friendCode = encodeFriendCode(steam64Id);
   const steamLines: string[] = [
+    `[Steam](${profileUrl}) • [csst.at](https://csst.at/profile/${steam64Id}) • [CSStats](https://csstats.gg/player/${steam64Id}) • [Leetify](https://leetify.com/app/profile/${steam64Id}) • [cstracker](https://cstracker.gg/players/${steam64Id})`,
+    "",
     `• Steam64: \`${steam64Id}\``,
-    `• Friend code: \`${friendCode}\``,
   ];
   if (summary?.timecreated) {
     const createdDate = new Date(summary.timecreated * 1000)
@@ -415,17 +425,43 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else if (summary?.communityvisibilitystate && summary.communityvisibilitystate !== 3) {
     steamLines.push("• Giờ chơi CS2: *Private*");
   }
-  if (gc?.player_level != null) {
-    steamLines.push(`• XP Level: **${gc.player_level}**`);
-  }
   steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`);
-  steamLines.push(
-    `[Steam](${profileUrl}) • [csst.at](https://csst.at/profile/${steam64Id}) • [CSStats](https://csstats.gg/player/${steam64Id}) • [Leetify](https://leetify.com/app/profile/${steam64Id}) • [cstracker](https://cstracker.gg/players/${steam64Id})`,
-  );
 
   fields.push({
     name: `${STEAM_EMOJI} Steam Profile`,
     value: steamLines.join("\n"),
+    inline: false,
+  });
+
+  // 2. CS2 info
+  const cs2Lines: string[] = [];
+  if (leetify?.ranks?.premier != null) {
+    cs2Lines.push(
+      `• Premier: **${leetify.ranks.premier.toLocaleString("en-US")}**`,
+    );
+  } else {
+    cs2Lines.push("• Premier: *N/A*");
+  }
+  cs2Lines.push(`• Friend code: \`${friendCode}\``);
+  if (gc?.player_level != null) {
+    const levelText =
+      gc.player_level === 0
+        ? "**Non-prime/Không chơi CS2**"
+        : `**${gc.player_level}**`;
+    cs2Lines.push(`• XP Level: ${levelText}`);
+  }
+  if (gc?.commendations) {
+    const f = gc.commendations.friendly ?? 0;
+    const l = gc.commendations.leader ?? 0;
+    const t = gc.commendations.teaching ?? 0;
+    cs2Lines.push(
+      `• Commendations\n**${f}** ${FRIENDLY_EMOJI}  **${l}** ${LEADER_EMOJI}  **${t}** ${TEACHER_EMOJI}`,
+    );
+  }
+
+  fields.push({
+    name: `${CS2_EMOJI} CS2`,
+    value: cs2Lines.join("\n"),
     inline: false,
   });
 
@@ -470,16 +506,11 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     });
   }
 
-  // 3. Leetify & Premier info
+  // 4. Leetify info
   if (leetify && (leetify.ranks || leetify.rating)) {
     const lLines: string[] = [
-      `${LEETIFY_EMOJI} [**Premier & Leetify**](https://leetify.com/app/profile/${steam64Id})`,
+      `${LEETIFY_EMOJI} [**Leetify**](https://leetify.com/app/profile/${steam64Id})`,
     ];
-    if (leetify.ranks?.premier != null) {
-      lLines.push(
-        `• Premier: **${leetify.ranks.premier.toLocaleString("en-US")}**`,
-      );
-    }
     if (leetify.ranks?.leetify != null) {
       const lr = leetify.ranks.leetify;
       lLines.push(`• Leetify Rating: **${lr > 0 ? `+${lr.toFixed(2)}` : lr.toFixed(2)}**`);
@@ -512,7 +543,7 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
   } else {
     fields.push({
       name: "\u200b",
-      value: `${LEETIFY_EMOJI} **Premier & Leetify**\nProfile ẩn hoặc chưa có dữ liệu Leetify.`,
+      value: `${LEETIFY_EMOJI} **Leetify**\nProfile ẩn hoặc chưa có dữ liệu Leetify.`,
       inline: true,
     });
   }
@@ -617,6 +648,5 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     thumbnail: summary?.avatarfull ? { url: summary.avatarfull } : undefined,
     fields,
     timestamp: new Date().toISOString(),
-    footer: { text: "Data: Steam • Faceit • Leetify • csst.at" },
   };
 }
