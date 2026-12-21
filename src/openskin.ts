@@ -403,6 +403,7 @@ export function getSkincraftUrl(
   baseName: string,
   itemType?: string,
   isFlatItem?: boolean,
+  phase?: string,
 ): string | null {
   const type = mapCatalogTypeToSkincraft(itemType, isFlatItem);
   if (type === "DISPLAY") {
@@ -441,7 +442,9 @@ export function getSkincraftUrl(
   const parts = name.split("|");
   if (parts.length >= 2) {
     const weaponSlug = slugifySkincraft(parts[0]);
-    const skinSlug = slugifySkincraft(parts.slice(1).join("-"));
+    const rawSkin = parts.slice(1).join("-");
+    const skinWithPhase = phase ? `${rawSkin}-${phase}` : rawSkin;
+    const skinSlug = slugifySkincraft(skinWithPhase);
     return weaponSlug && skinSlug
       ? `https://skincraft.gg/weapons/${weaponSlug}/${skinSlug}`
       : null;
@@ -469,6 +472,7 @@ export function buildPriceEmbed(
     catalogItem.baseName,
     itemType,
     catalogItem.isFlatItem,
+    catalogItem.phase,
   );
 
   if (!data || !data.prices) {
