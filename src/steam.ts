@@ -4,6 +4,7 @@ import type { Env } from "./types.js";
 const STEAM_API_BASE = "https://api.steampowered.com";
 const LEETIFY_API_BASE = "https://api-public.cs-prod.leetify.com";
 const FACEIT_API_BASE = "https://open.faceit.com/data/v4";
+const CSSTAT_API_BASE = "https://api.csst.at";
 
 interface SteamPlayerSummary {
   steamid: string;
@@ -68,6 +69,34 @@ interface FaceitStats {
   };
 }
 
+interface CsstGameCoordinator {
+  player_level?: number;
+  player_cur_xp?: number;
+}
+
+interface CstrackerStatMetric {
+  value: number;
+  sus_factor?: string;
+}
+
+interface CsstCstracker {
+  trust_rating?: {
+    score?: number;
+  };
+  telemetry?: {
+    match_count?: number;
+    stats?: {
+      spotting_to_damage_ms?: CstrackerStatMetric;
+      crosshair_placement_degrees?: CstrackerStatMetric;
+      kd_ratio?: CstrackerStatMetric;
+      average_hltv_rating_2?: CstrackerStatMetric;
+      adr?: CstrackerStatMetric;
+      kast_percent?: CstrackerStatMetric;
+      vaclive_count?: CstrackerStatMetric;
+    };
+  };
+}
+
 export interface PlayerLookupResult {
   steam64Id: string;
   summary: SteamPlayerSummary | null;
@@ -78,6 +107,8 @@ export interface PlayerLookupResult {
     player: FaceitPlayer;
     stats: FaceitStats | null;
   } | null;
+  gc: CsstGameCoordinator | null;
+  cstracker: CsstCstracker | null;
 }
 
 export async function resolveSteam64Id(
@@ -215,11 +246,39 @@ async function fetchFaceitProfile(
   return { player, stats };
 }
 
+async function fetchCsstGameCoordinator(
+  steam64Id: string,
+  apiKey: string,
+): Promise<CsstGameCoordinator | null> {
+  const res = await fetch(`${CSSTAT_API_BASE}/${steam64Id}/game-coordinator`, {
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: "application/json",
+    },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as CsstGameCoordinator;
+}
+
+async function fetchCsstCstracker(
+  steam64Id: string,
+  apiKey: string,
+): Promise<CsstCstracker | null> {
+  const res = await fetch(`${CSSTAT_API_BASE}/${steam64Id}/cstracker`, {
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: "application/json",
+    },
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as CsstCstracker;
+}
+
 export async function lookupSteamPlayer(
   steam64Id: string,
   env: Env,
 ): Promise<PlayerLookupResult> {
-  const [summaryRes, bansRes, hoursRes, leetifyRes, faceitRes] =
+  const [summaryRes, bansRes, hoursRes, leetifyRes, faceitRes, gcRes, cstrackerRes] =
     await Promise.allSettled([
       env.STEAM_API_KEY
         ? fetchSteamSummary(steam64Id, env.STEAM_API_KEY)
@@ -236,6 +295,12 @@ export async function lookupSteamPlayer(
       env.FACEIT_API_KEY
         ? fetchFaceitProfile(steam64Id, env.FACEIT_API_KEY)
         : Promise.resolve(null),
+      env.CSSTAT_API_KEY
+        ? fetchCsstGameCoordinator(steam64Id, env.CSSTAT_API_KEY)
+        : Promise.resolve(null),
+      env.CSSTAT_API_KEY
+        ? fetchCsstCstracker(steam64Id, env.CSSTAT_API_KEY)
+        : Promise.resolve(null),
     ]);
 
   return {
@@ -245,6 +310,8 @@ export async function lookupSteamPlayer(
     cs2Hours: hoursRes.status === "fulfilled" ? hoursRes.value : null,
     leetify: leetifyRes.status === "fulfilled" ? leetifyRes.value : null,
     faceit: faceitRes.status === "fulfilled" ? faceitRes.value : null,
+    gc: gcRes.status === "fulfilled" ? gcRes.value : null,
+    cstracker: cstrackerRes.status === "fulfilled" ? cstrackerRes.value : null,
   };
 }
 
@@ -269,8 +336,15 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
   return `**${flags.join(", ")}**${days}`;
 }
 
+function formatSusTag(sus?: string): string {
+  if (sus === "red") return " 🔴";
+  if (sus === "orange") return " 🟠";
+  return "";
+}
+
 export function buildSteamEmbed(result: PlayerLookupResult) {
-  const { steam64Id, summary, bans, cs2Hours, leetify, faceit } = result;
+  const { steam64Id, summary, bans, cs2Hours, leetify, faceit, gc, cstracker } =
+    result;
   const hasBan = Boolean(
     bans &&
       (bans.VACBanned ||
@@ -305,6 +379,9 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     );
   } else if (summary?.communityvisibilitystate && summary.communityvisibilitystate !== 3) {
     steamLines.push("• Giờ chơi CS2: *Private*");
+  }
+  if (gc?.player_level != null) {
+    steamLines.push(`• XP Level: **${gc.player_level}**`);
   }
   steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`);
   steamLines.push(
@@ -403,6 +480,50 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     });
   }
 
+  // 4. CSTracker (via csst.at)
+  const ctStats = cstracker?.telemetry?.stats;
+  if (cstracker && (cstracker.trust_rating || ctStats)) {
+    const ctLines: string[] = [
+      `[**CSTracker**](https://cstracker.gg/players/${steam64Id})${cstracker.telemetry?.match_count ? ` (${cstracker.telemetry.match_count} trận)` : ""}`,
+    ];
+    if (cstracker.trust_rating?.score != null) {
+      ctLines.push(
+        `• Trust Score: **${Math.round(cstracker.trust_rating.score)}%**`,
+      );
+    }
+    if (ctStats?.crosshair_placement_degrees) {
+      ctLines.push(
+        `• Preaim: **${ctStats.crosshair_placement_degrees.value.toFixed(2)}°**${formatSusTag(ctStats.crosshair_placement_degrees.sus_factor)}`,
+      );
+    }
+    if (ctStats?.spotting_to_damage_ms) {
+      ctLines.push(
+        `• Time to Damage: **${Math.round(ctStats.spotting_to_damage_ms.value)}ms**${formatSusTag(ctStats.spotting_to_damage_ms.sus_factor)}`,
+      );
+    }
+    const perfParts: string[] = [];
+    if (ctStats?.kd_ratio) {
+      perfParts.push(`K/D: **${ctStats.kd_ratio.value.toFixed(2)}**`);
+    }
+    if (ctStats?.adr) {
+      perfParts.push(`ADR: **${Math.round(ctStats.adr.value)}**`);
+    }
+    if (ctStats?.average_hltv_rating_2) {
+      perfParts.push(
+        `HLTV: **${ctStats.average_hltv_rating_2.value.toFixed(2)}**`,
+      );
+    }
+    if (perfParts.length > 0) {
+      ctLines.push(`• ${perfParts.join(" • ")}`);
+    }
+
+    fields.push({
+      name: "\u200b",
+      value: ctLines.join("\n"),
+      inline: false,
+    });
+  }
+
   return {
     title: playerName,
     url: profileUrl,
@@ -410,6 +531,6 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     thumbnail: summary?.avatarfull ? { url: summary.avatarfull } : undefined,
     fields,
     timestamp: new Date().toISOString(),
-    footer: { text: "Data: Steam • Faceit • Leetify" },
+    footer: { text: "Data: Steam • Faceit • Leetify • csst.at" },
   };
 }
