@@ -354,6 +354,19 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
   return `**${flags.join(", ")}**${days}`;
 }
 
+const FACEIT_LEVEL_EMOJIS: Record<number, string> = {
+  1: "<:faceit1:1584447063549157507>",
+  2: "<:faceit2:1584447065843306557>",
+  3: "<:faceit3:1584447068020408460>",
+  4: "<:faceit4:1584447070339858573>",
+  5: "<:faceit5:1584447072579620914>",
+  6: "<:faceit6:1584447074957529169>",
+  7: "<:faceit7:1584447077314990191>",
+  8: "<:faceit8:1584447079432986654>",
+  9: "<:faceit9:1584447081844834364>",
+  10: "<:faceit10:1584447083874623528>",
+};
+
 function formatSusTag(sus?: string): string {
   if (sus === "red") return " 🔴";
   if (sus === "orange") return " 🟠";
@@ -425,9 +438,11 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
       `• Nickname: **${faceit.player.nickname}**`,
     ];
     if (cs2?.skill_level != null) {
+      const levelDisplay =
+        FACEIT_LEVEL_EMOJIS[cs2.skill_level] ?? `**${cs2.skill_level}**`;
       const eloStr = cs2.faceit_elo != null ? ` (${cs2.faceit_elo} Elo)` : "";
       const regionStr = cs2.region ? ` • ${cs2.region}` : "";
-      faceitLines.push(`• Level: **${cs2.skill_level}**${eloStr}${regionStr}`);
+      faceitLines.push(`• Level: ${levelDisplay}${eloStr}${regionStr}`);
     }
     if (lt) {
       if (lt.Matches) faceitLines.push(`• Matches: **${lt.Matches}**`);
