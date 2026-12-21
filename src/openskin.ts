@@ -358,10 +358,104 @@ function buildCsfloatLink(
   return `${baseLink}${sep}paint_index=${paintIndex}`;
 }
 
+function slugifySkincraft(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function mapCatalogTypeToSkincraft(
+  itemType?: string,
+  isFlatItem?: boolean,
+): string {
+  switch (itemType) {
+    case "Agents":
+      return "AGENT";
+    case "Gloves":
+      return "GLOVES";
+    case "Knives":
+      return "KNIFE";
+    case "Rifles":
+      return "RIFLE";
+    case "Pistols":
+      return "PISTOL";
+    case "SMGs":
+    case "Heavy":
+    case "Equipment":
+      return "SEMI";
+    case "Cases":
+    case "Stickers":
+    case "Charms":
+    case "Music Kits":
+    case "Patches":
+    case "Graffiti":
+    case "Keys":
+    case "Tools":
+      return "DISPLAY";
+    default:
+      return isFlatItem ? "DISPLAY" : "RIFLE";
+  }
+}
+
+export function getSkincraftUrl(
+  baseName: string,
+  itemType?: string,
+  isFlatItem?: boolean,
+): string | null {
+  const type = mapCatalogTypeToSkincraft(itemType, isFlatItem);
+  if (type === "DISPLAY") {
+    return null;
+  }
+
+  let name = baseName.trim();
+  if (!name) return null;
+
+  name = name.replace(/^[★\u2605\s]+/, "").trim();
+  name = name
+    .replace(
+      /\s*\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred)\)\s*$/i,
+      "",
+    )
+    .trim();
+
+  if (type === "AGENT") {
+    const agentSlug = slugifySkincraft(name);
+    return agentSlug ? `https://skincraft.gg/agents/${agentSlug}` : null;
+  }
+
+  if (type === "GLOVES") {
+    const parts = name.split("|");
+    if (parts.length >= 2) {
+      const gloveTypeSlug = slugifySkincraft(parts[0]);
+      const skinSlug = slugifySkincraft(parts.slice(1).join("-"));
+      return gloveTypeSlug && skinSlug
+        ? `https://skincraft.gg/gloves/${gloveTypeSlug}/${skinSlug}`
+        : null;
+    }
+    const gloveSlug = slugifySkincraft(name);
+    return gloveSlug ? `https://skincraft.gg/gloves/${gloveSlug}` : null;
+  }
+
+  const parts = name.split("|");
+  if (parts.length >= 2) {
+    const weaponSlug = slugifySkincraft(parts[0]);
+    const skinSlug = slugifySkincraft(parts.slice(1).join("-"));
+    return weaponSlug && skinSlug
+      ? `https://skincraft.gg/weapons/${weaponSlug}/${skinSlug}`
+      : null;
+  }
+
+  const weaponSlug = slugifySkincraft(name);
+  return weaponSlug ? `https://skincraft.gg/weapons/${weaponSlug}/vanilla` : null;
+}
+
 export function buildPriceEmbed(
   marketHashName: string,
   catalogItem: CatalogItem,
   summary: MarketSummary,
+  itemType?: string,
 ) {
   const data = summary.prices;
   const { rates } = summary;
@@ -371,12 +465,25 @@ export function buildPriceEmbed(
     data?.links?.csfloat,
     catalogItem.paintIndex,
   );
+  const skincraftUrl = getSkincraftUrl(
+    catalogItem.baseName,
+    itemType,
+    catalogItem.isFlatItem,
+  );
 
   if (!data || !data.prices) {
+    const missingDesc = [
+      skincraftUrl
+        ? `### [**Inspect trực tiếp trên skincraft.gg**](${skincraftUrl})`
+        : null,
+      "Không tìm thấy dữ liệu giá trên OpenSkin cho item này (có thể item chưa có giao dịch hoặc tên biến thể không tồn tại).",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
     return {
       title: marketHashName,
-      description:
-        "Không tìm thấy dữ liệu giá trên OpenSkin cho item này (có thể item chưa có giao dịch hoặc tên biến thể không tồn tại).",
+      description: missingDesc,
       color,
       thumbnail: thumbnailUrl ? { url: thumbnailUrl } : undefined,
       footer: { text: "Data: ByMykel CSGO-API & OpenSkin" },
@@ -407,6 +514,11 @@ export function buildPriceEmbed(
   }
 
   const sections: string[] = [];
+  if (skincraftUrl) {
+    sections.push(
+      `### [**Inspect trực tiếp trên skincraft.gg**](${skincraftUrl})`,
+    );
+  }
   if (metaParts.length > 0) {
     sections.push(metaParts.join(" | "));
   }
