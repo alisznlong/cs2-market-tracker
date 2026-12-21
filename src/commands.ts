@@ -71,8 +71,14 @@ export const STEAM_COMMAND = {
   ],
 } as const;
 
+export const BERRY_HELP_COMMAND = {
+  name: "berry-help",
+  description: "Xem hướng dẫn sử dụng các lệnh của Berry's Market Tracker",
+} as const;
+
 export const ALL_COMMANDS = [
   MARKET_COMMAND,
   MARKET_GET_COMMAND,
   STEAM_COMMAND,
+  BERRY_HELP_COMMAND,
 ] as const;
