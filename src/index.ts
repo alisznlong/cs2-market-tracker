@@ -200,6 +200,7 @@ async function handleMarketGetCommand(
 
   try {
     let item;
+    let itemType: string | undefined;
     let wear: string | undefined;
     let variant: string = "Normal";
 
@@ -209,6 +210,7 @@ async function handleMarketGetCommand(
         .split("|");
       const items = await getItemsByType(env, typeValue);
       item = items.find((i) => i.id === itemId);
+      itemType = typeValue;
       wear = pickedWear || undefined;
       variant = pickedVariant || "Normal";
     } else {
@@ -216,6 +218,7 @@ async function handleMarketGetCommand(
       const best = searchCatalogQuick(entries, query, 1)[0];
       if (best) {
         item = best.item;
+        itemType = best.type;
         wear = best.wear;
         variant = best.variant;
       }
@@ -230,7 +233,7 @@ async function handleMarketGetCommand(
 
     const marketHashName = buildMarketHashName(item, wear, variant);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = buildPriceEmbed(marketHashName, item, summary);
+    const embed = buildPriceEmbed(marketHashName, item, summary, itemType);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
@@ -331,7 +334,7 @@ async function handleMarketCommand(
 
     const marketHashName = buildMarketHashName(item, wearValue, variantValue);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = buildPriceEmbed(marketHashName, item, summary);
+    const embed = buildPriceEmbed(marketHashName, item, summary, typeValue);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
