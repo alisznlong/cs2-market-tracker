@@ -12,6 +12,7 @@ import {
   getItemsByType,
   searchCatalogQuick,
 } from "./catalog.js";
+import { GUIDES } from "./guides.js";
 import { buildPriceEmbed, fetchMarketSummary } from "./openskin.js";
 import {
   buildSteamEmbed,
@@ -25,6 +26,7 @@ interface DiscordOption {
   type: number;
   value?: string;
   focused?: boolean;
+  options?: DiscordOption[];
 }
 
 interface DiscordInteraction {
@@ -332,6 +334,87 @@ async function handleChodoiCommand(
   await editOriginalResponse(env, interaction.token, { embeds });
 }
 
+async function sendFollowupMessage(
+  env: Env,
+  interactionToken: string,
+  payload: unknown,
+): Promise<void> {
+  const url = `https://discord.com/api/v10/webhooks/${env.DISCORD_APPLICATION_ID}/${interactionToken}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    console.error(
+      "Failed to send Discord followup message:",
+      res.status,
+      await res.text(),
+    );
+  }
+}
+
+async function handleGuideCommand(
+  interaction: DiscordInteraction,
+  env: Env,
+): Promise<void> {
+  const groupOpt = interaction.data?.options?.[0];
+  const subOpt = groupOpt?.options?.[0];
+  const key = groupOpt && subOpt ? `${groupOpt.name}:${subOpt.name}` : "";
+  const guide = GUIDES[key];
+
+  if (!guide) {
+    await editOriginalResponse(env, interaction.token, {
+      content: "Không tìm thấy bài hướng dẫn tương ứng.",
+    });
+    return;
+  }
+
+  const color = guide.group === "cs" ? 0xf59e0b : 0x1b2838;
+  const totalChunks = guide.chunks.length;
+  const allEmbeds = guide.chunks.map((chunk, idx) => ({
+    title:
+      idx === 0
+        ? guide.title
+        : `${guide.title} (phần ${idx + 1}/${totalChunks})`,
+    description: chunk,
+    color,
+    footer:
+      idx === totalChunks - 1
+        ? { text: "Nguồn: Steam-Guide • Dùng /chodoi để lấy link group Chợ dời" }
+        : undefined,
+  }));
+
+  // Discord giới hạn tổng 6000 ký tự embeds cho 1 message
+  const batches: Array<typeof allEmbeds> = [];
+  let currentBatch: typeof allEmbeds = [];
+  let currentChars = 0;
+
+  for (const embed of allEmbeds) {
+    const len = embed.title.length + embed.description.length + 100;
+    if (currentBatch.length > 0 && currentChars + len > 5600) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentChars = 0;
+    }
+    currentBatch.push(embed);
+    currentChars += len;
+  }
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+
+  await editOriginalResponse(env, interaction.token, {
+    embeds: batches[0],
+  });
+
+  for (let i = 1; i < batches.length; i++) {
+    await sendFollowupMessage(env, interaction.token, {
+      embeds: batches[i],
+    });
+  }
+}
+
 async function handleSteamCommand(
   interaction: DiscordInteraction,
   env: Env,
@@ -525,6 +608,16 @@ export default {
       interaction.data?.name === "chodoi"
     ) {
       ctx.waitUntil(handleChodoiCommand(interaction, env));
+      return jsonResponse({
+        type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+      });
+    }
+
+    if (
+      interaction.type === InteractionType.APPLICATION_COMMAND &&
+      interaction.data?.name === "guide"
+    ) {
+      ctx.waitUntil(handleGuideCommand(interaction, env));
       return jsonResponse({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
       });
