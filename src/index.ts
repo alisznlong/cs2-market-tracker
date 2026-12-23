@@ -375,7 +375,7 @@ async function handleGuideCommand(
   const category = getOptionValue(options, "category");
   const topic = getOptionValue(options, "topic");
 
-  let guide = GUIDES[topic];
+  let guide: (typeof GUIDES)[string] | undefined = GUIDES[topic];
   if (!guide && topic) {
     const q = topic.toLowerCase();
     const matched = Object.entries(GUIDES).find(
