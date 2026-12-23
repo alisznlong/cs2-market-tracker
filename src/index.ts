@@ -253,51 +253,41 @@ async function handleBerryHelpCommand(
   interaction: DiscordInteraction,
   env: Env,
 ): Promise<void> {
+  const description = [
+    "Bot hỗ trợ tra giá skin CS2 (**CSFloat USD/VND**, **Buff163 CNY/VND**, **Skincraft.gg 3D**), tra cứu hồ sơ player và tổng hợp cẩm nang CS2 / Steam.",
+    "",
+    "### 1. Tra giá nhanh — `/market-get <query>`",
+    "Gõ tên món đồ + độ mòn, chọn gợi ý hoặc bấm `Enter` luôn:",
+    "• `/market-get a1 printstream mw` • `/market-get gut crimson web ft`",
+    "• `/market-get m9 doppler p2 fn` • `/market-get btf lore st ft`",
+    "**Mẹo gõ tắt:**",
+    "• **Wear:** `fn`, `mw`, `ft`, `ww`, `bs` | **Variant:** `st`, `sv`",
+    "• **Phase:** `p1`, `p2`, `p3`, `p4`, `bp`, `ruby`, `sapphire`, `emerald`",
+    "• **Rifles:** `ak`/`ak47`, `m4a1`/`m4a1s`/`m4s`/`a1`, `a4`, `galil`, `scar`, `sg`, `scout`",
+    "• **Pistols:** `de`/`deagle`, `dual`/`elites`, `usp`/`usps`, `glock`, `cz`, `57`/`fiveseven`, `tec`/`tec9`, `p2k`, `r8`",
+    "• **SMGs / Heavy / Gear:** `mac`/`mac10`, `mp5`, `ump`, `bizon`, `mag`, `shotty`, `xm`, `zeus`",
+    "• **Knives (bỏ chữ Knife):** `bfk`/`btf`/`butterfly`, `kara`/`karam`, `m9`, `daggers`, `skelly`/`skeleton`, `hunt`/`huntsman`, `bowie`, `classic`, `falchion`, `flip`, `gut`, `kukri`, `navaja`, `nomad`, `paracord`, `stiletto`, `survival`, `talon`, `ursus`",
+    "",
+    "### 2. Tra chi tiết từng bước — `/market`",
+    "Chọn lần lượt `type` → `weapon` → `skin` → `wear` → `variant` (nhấn `Tab` để nhảy ô). Hỗ trợ đầy đủ Súng, Dao, Găng tay, Cases, Stickers, Agents, Charms...",
+    "",
+    "### 3. Tra cứu player CS2 — `/steam <player>`",
+    "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
+    "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
+    "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **Faceit** & **Leetify**.",
+    "",
+    "### 4. Cẩm nang CS2 & Steam — `/guide`",
+    "• `/guide cs <mục>`: Mua/bán skin, mua Prime, lấy lại Prime, check legit, Trust Factor, Cooldown, map tập, chế độ chơi, xem demo FACEIT & VAC Live...",
+    "• `/guide steam <mục>`: Phòng tránh scam, lấy lại acc bị hack, tăng Level Steam, kết bạn acc Limited, extension & link hỗ trợ.",
+    "",
+    "### 5. Link Group Chợ dời chuẩn — `/chodoi`",
+    "Hiển thị link chính và link cố định của **VN-CS:GO Chợ dời** và **VN-CS2 Chợ dời (dự phòng)** để tránh vào nhầm group giả mạo.",
+  ].join("\n");
+
   const embed = {
     title: "berry's market tracker — Hướng dẫn sử dụng",
     color: 0x5865f2,
-    description:
-      "Bot hỗ trợ tra giá skin CS2 (CSFloat USD/VND, Buff163 CNY/VND, link 3D Skincraft.gg) và tra cứu hồ sơ player CS2.",
-    fields: [
-      {
-        name: "1. Tra giá nhanh — /market-get <query>",
-        value: [
-          "Gõ tên món đồ + độ mòn, chọn gợi ý hoặc bấm `Enter` luôn:",
-          "• `/market-get a1 printstream mw`",
-          "• `/market-get gut crimson web ft`",
-          "• `/market-get m9 doppler p2 fn`",
-          "• `/market-get btf lore st ft`",
-        ].join("\n"),
-        inline: false,
-      },
-      {
-        name: "Mẹo gõ tắt cho /market-get",
-        value: [
-          "**Wear:** `fn`, `mw`, `ft`, `ww`, `bs` • **Variant:** `st`, `sv`",
-          "**Phase:** `p1`, `p2`, `p3`, `p4`, `bp`, `ruby`, `sapphire`, `emerald`",
-          "**Rifles:** `ak`/`ak47`, `m4a1`/`m4a1s`/`m4s`/`a1`, `a4`, `galil`, `scar`, `sg`, `scout`",
-          "**Pistols:** `de`/`deagle`, `dual`/`elites`, `usp`/`usps`, `glock`, `cz`, `57`/`fiveseven`, `tec`/`tec9`, `p2k`, `r8`",
-          "**SMGs / Heavy / Gear:** `mac`/`mac10`, `mp5`, `ump`, `bizon`, `mag`, `shotty`, `xm`, `zeus`",
-          "**Knives (bỏ chữ Knife):** `bfk`/`btf`/`butterfly`, `kara`/`karam`, `m9`, `daggers`, `skelly`/`skeleton`, `hunt`/`huntsman`, `bowie`, `classic`, `falchion`, `flip`, `gut`, `kukri`, `navaja`, `nomad`, `paracord`, `stiletto`, `survival`, `talon`, `ursus`",
-        ].join("\n"),
-        inline: false,
-      },
-      {
-        name: "2. Tra chi tiết từng bước — /market",
-        value:
-          "Chọn lần lượt `type` → `weapon` → `skin` → `wear` → `variant` (nhấn `Tab` để nhảy ô). Hỗ trợ đầy đủ Súng, Dao, Găng tay, Cases, Stickers, Agents, Charms...",
-        inline: false,
-      },
-      {
-        name: "3. Tra cứu player CS2 — /steam <player>",
-        value: [
-          "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
-          "• Xem Steam64, Friend code, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
-          "• Xem Faceit Level/Elo/K/D/Winrate và Premier Rating / Leetify.",
-        ].join("\n"),
-        inline: false,
-      },
-    ],
+    description,
     footer: { text: "berry's market tracker" },
   };
 
@@ -379,10 +369,6 @@ async function handleGuideCommand(
         : `${guide.title} (phần ${idx + 1}/${totalChunks})`,
     description: chunk,
     color,
-    footer:
-      idx === totalChunks - 1
-        ? { text: "Nguồn: Steam-Guide • Dùng /chodoi để lấy link group Chợ dời" }
-        : undefined,
   }));
 
   // Discord giới hạn tổng 6000 ký tự embeds cho 1 message
