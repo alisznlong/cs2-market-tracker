@@ -558,3 +558,173 @@ export function buildPriceEmbed(
     },
   };
 }
+
+export interface VariantWearQuery {
+  variant: string;
+  wear: string;
+  marketHashName: string;
+}
+
+export interface VariantWearPrice {
+  variant: string;
+  wear: string;
+  marketHashName: string;
+  prices: OpenSkinPricesResponse | null;
+  csfloatPhase: PhasePricePattern | null;
+  buffPhase: PhasePricePattern | null;
+}
+
+export interface AllVariantsSummary {
+  rows: VariantWearPrice[];
+  rates: ExchangeRates;
+}
+
+const WEAR_SHORT_LABELS: Record<string, string> = {
+  "Factory New": "FN",
+  "Minimal Wear": "MW",
+  "Field-Tested": "FT",
+  "Well-Worn": "WW",
+  "Battle-Scarred": "BS",
+};
+
+export async function fetchAllVariantsSummary(
+  queries: VariantWearQuery[],
+  phase?: string,
+): Promise<AllVariantsSummary> {
+  const [rates, rows] = await Promise.all([
+    fetchExchangeRates(),
+    Promise.all(
+      queries.map(async (q): Promise<VariantWearPrice> => {
+        const [pricesRes, cfPhaseRes, buffPhaseRes] = await Promise.allSettled([
+          fetchOpenSkinPrices(q.marketHashName),
+          phase
+            ? fetchPhasePrice(q.marketHashName, "csfloat", phase)
+            : Promise.resolve(null),
+          phase
+            ? fetchPhasePrice(q.marketHashName, "buff", phase)
+            : Promise.resolve(null),
+        ]);
+
+        return {
+          variant: q.variant,
+          wear: q.wear,
+          marketHashName: q.marketHashName,
+          prices: pricesRes.status === "fulfilled" ? pricesRes.value : null,
+          csfloatPhase:
+            cfPhaseRes.status === "fulfilled" ? cfPhaseRes.value : null,
+          buffPhase:
+            buffPhaseRes.status === "fulfilled" ? buffPhaseRes.value : null,
+        };
+      }),
+    ),
+  ]);
+
+  return { rows, rates };
+}
+
+export function buildAllVariantsEmbed(
+  catalogItem: CatalogItem,
+  summary: AllVariantsSummary,
+  itemType?: string,
+) {
+  const { rows, rates } = summary;
+  const color = hexToDiscordColor(catalogItem.rarityColor);
+  const firstIcon = rows.find((r) => r.prices?.icon_url)?.prices?.icon_url;
+  const thumbnailUrl = catalogItem.image || firstIcon;
+  const skincraftUrl = getSkincraftUrl(
+    catalogItem.baseName,
+    itemType,
+    catalogItem.isFlatItem,
+    catalogItem.phase,
+  );
+
+  const displayTitle = catalogItem.phase
+    ? `${catalogItem.baseName} — ${catalogItem.phase}`
+    : catalogItem.baseName;
+
+  const descParts: string[] = [];
+  if (skincraftUrl) {
+    descParts.push(
+      `### [**Inspect trực tiếp trên skincraft.gg**](${skincraftUrl})`,
+    );
+  }
+
+  const metaParts: string[] = [];
+  if (catalogItem.rarityName) {
+    metaParts.push(`Độ hiếm: **${catalogItem.rarityName}**`);
+  }
+  if (
+    catalogItem.minFloat !== undefined &&
+    catalogItem.maxFloat !== undefined
+  ) {
+    metaParts.push(
+      `Float: **${catalogItem.minFloat} – ${catalogItem.maxFloat}**`,
+    );
+  }
+  if (metaParts.length > 0) {
+    descParts.push(metaParts.join(" | "));
+  }
+
+  const byVariant = new Map<string, VariantWearPrice[]>();
+  for (const row of rows) {
+    const list = byVariant.get(row.variant) ?? [];
+    list.push(row);
+    byVariant.set(row.variant, list);
+  }
+
+  const fields: Array<{ name: string; value: string; inline?: boolean }> = [];
+  let firstLink: string | undefined;
+
+  for (const [variant, list] of byVariant.entries()) {
+    const lines = list.map((row) => {
+      const wearShort = WEAR_SHORT_LABELS[row.wear] ?? row.wear;
+      const p = row.prices;
+      const csfloatEntry = catalogItem.phase
+        ? (row.csfloatPhase ?? undefined)
+        : p?.prices?.csfloat;
+      const buffEntry = catalogItem.phase
+        ? (row.buffPhase ?? undefined)
+        : p?.prices?.buff;
+
+      const csfloatLink = buildCsfloatLink(
+        p?.links?.csfloat,
+        catalogItem.paintIndex,
+      );
+      const buffLink = p?.links?.buff;
+      if (!firstLink) {
+        firstLink = csfloatLink ?? p?.links?.steam;
+      }
+
+      const csAsk = csfloatEntry?.ask ?? csfloatEntry?.median;
+      const buffNative = buffEntry?.native_currency?.ask;
+      const buffUsd = buffEntry?.ask ?? buffEntry?.median;
+      const buffCny =
+        buffNative ??
+        (typeof buffUsd === "number" ? buffUsd * rates.usdToCny : null);
+
+      const csLabel = csfloatLink ? `[CSFloat](${csfloatLink})` : "CSFloat";
+      const buffLabel = buffLink ? `[Buff163](${buffLink})` : "Buff163";
+
+      return `**${wearShort}** • ${csLabel}: ${fmtUsdWithVnd(csAsk, rates)} | ${buffLabel}: ${fmtCnyWithVnd(buffCny, rates)}`;
+    });
+
+    fields.push({
+      name: variant,
+      value: lines.join("\n").slice(0, 1024),
+      inline: false,
+    });
+  }
+
+  return {
+    title: displayTitle,
+    url: firstLink,
+    description: descParts.join("\n\n") || undefined,
+    color,
+    thumbnail: thumbnailUrl ? { url: thumbnailUrl } : undefined,
+    fields,
+    timestamp: new Date().toISOString(),
+    footer: {
+      text: `Tỷ giá tham khảo: 1 USD ≈ ${fmtVnd(rates.usdToVnd)} / 1 CNY ≈ ${fmtVnd(rates.cnyToVnd)}`,
+    },
+  };
+}
