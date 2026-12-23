@@ -140,6 +140,16 @@ export const GUIDE_COMMAND = {
           description: "Trust Factor trong CS2",
           type: 1,
         },
+        {
+          name: "demo-faceit",
+          description: "Cách tải và xem demo trận đấu FACEIT (CS2)",
+          type: 1,
+        },
+        {
+          name: "demo-vaclive",
+          description: "Cách tải và xem demo trận đấu VAC Live (CS2)",
+          type: 1,
+        },
       ],
     },
     {
