@@ -76,9 +76,15 @@ export const BERRY_HELP_COMMAND = {
   description: "Xem hướng dẫn sử dụng các lệnh của Berry's Market Tracker",
 } as const;
 
+export const CHODOI_COMMAND = {
+  name: "chodoi",
+  description: "Hiển thị link 2 group Facebook VN-CS:GO / VN-CS2 Chợ dời",
+} as const;
+
 export const ALL_COMMANDS = [
   MARKET_COMMAND,
   MARKET_GET_COMMAND,
   STEAM_COMMAND,
   BERRY_HELP_COMMAND,
+  CHODOI_COMMAND,
 ] as const;
