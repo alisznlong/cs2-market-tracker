@@ -4,3 +4,5 @@ dist/
 .dev.vars
 .env
 catalog.generated.json
+CONTEXT_EXPORT.md
+*.zip
