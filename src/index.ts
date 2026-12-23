@@ -344,14 +344,47 @@ async function sendFollowupMessage(
   }
 }
 
+function handleGuideAutocomplete(interaction: DiscordInteraction): Response {
+  const options = interaction.data?.options ?? [];
+  const category = getOptionValue(options, "category");
+  const focused = options.find((opt) => opt.focused);
+  const query = focused?.value ?? "";
+
+  const entries = Object.entries(GUIDES).filter(
+    ([, entry]) => !category || entry.group === category,
+  );
+
+  const choices = filterAutocompleteChoices(
+    entries,
+    query,
+    ([, entry]) => entry.title,
+    ([key]) => key,
+  );
+
+  return jsonResponse({
+    type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
+    data: { choices },
+  });
+}
+
 async function handleGuideCommand(
   interaction: DiscordInteraction,
   env: Env,
 ): Promise<void> {
-  const groupOpt = interaction.data?.options?.[0];
-  const subOpt = groupOpt?.options?.[0];
-  const key = groupOpt && subOpt ? `${groupOpt.name}:${subOpt.name}` : "";
-  const guide = GUIDES[key];
+  const options = interaction.data?.options ?? [];
+  const category = getOptionValue(options, "category");
+  const topic = getOptionValue(options, "topic");
+
+  let guide = GUIDES[topic];
+  if (!guide && topic) {
+    const q = topic.toLowerCase();
+    const matched = Object.entries(GUIDES).find(
+      ([key, entry]) =>
+        (!category || entry.group === category) &&
+        (key.toLowerCase().includes(q) || entry.title.toLowerCase().includes(q)),
+    );
+    guide = matched?.[1];
+  }
 
   if (!guide) {
     await editOriginalResponse(env, interaction.token, {
@@ -545,6 +578,9 @@ export default {
     if (interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
       if (interaction.data?.name === "market-get") {
         return handleMarketGetAutocomplete(interaction, env);
+      }
+      if (interaction.data?.name === "guide") {
+        return handleGuideAutocomplete(interaction);
       }
       return handleAutocomplete(interaction, env);
     }
