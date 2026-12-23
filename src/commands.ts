@@ -83,111 +83,24 @@ export const CHODOI_COMMAND = {
 
 export const GUIDE_COMMAND = {
   name: "guide",
-  description: "Hướng dẫn chi tiết về CS2 & Steam (từ Steam-Guide)",
+  description: "Hướng dẫn chi tiết về CS2 & Steam",
   options: [
     {
-      name: "cs",
-      description: "Hướng dẫn về CS2 (mua bán skin, Prime, Trust Factor...)",
-      type: 2, // SUB_COMMAND_GROUP
-      options: [
-        {
-          name: "ban-skin",
-          description: "Cách bán skin CS2",
-          type: 1,
-        },
-        {
-          name: "che-do-choi",
-          description: "Các chế độ chơi CS2",
-          type: 1,
-        },
-        {
-          name: "cooldown",
-          description: "Cơ chế Cooldown / Phạt ban CS2",
-          type: 1,
-        },
-        {
-          name: "map-tap",
-          description: "Map tập CS2 (Workshop)",
-          type: 1,
-        },
-        {
-          name: "legit",
-          description: "Kĩ năng mua bán & check legit trên Chợ dời",
-          type: 1,
-        },
-        {
-          name: "mua-prime",
-          description: "Cách mua Prime CS2 giá tối ưu & an toàn",
-          type: 1,
-        },
-        {
-          name: "mua-skin",
-          description: "Cách mua skin CS2",
-          type: 1,
-        },
-        {
-          name: "prime-recover",
-          description: "Lấy lại Prime bị mất / bị refund",
-          type: 1,
-        },
-        {
-          name: "tinh-nang-khac",
-          description: "Các tính năng khác trong CS2 (Weekly Drop, Armory...)",
-          type: 1,
-        },
-        {
-          name: "trust-factor",
-          description: "Trust Factor trong CS2",
-          type: 1,
-        },
-        {
-          name: "demo-faceit",
-          description: "Cách tải và xem demo trận đấu FACEIT (CS2)",
-          type: 1,
-        },
-        {
-          name: "demo-vaclive",
-          description: "Cách tải và xem demo trận đấu VAC Live (CS2)",
-          type: 1,
-        },
+      name: "category",
+      description: "Chọn nhóm hướng dẫn (CS2 hoặc Steam)",
+      type: 3, // STRING
+      required: true,
+      choices: [
+        { name: "CS2", value: "cs" },
+        { name: "Steam", value: "steam" },
       ],
     },
     {
-      name: "steam",
-      description: "Hướng dẫn về Steam (scam, khôi phục acc, level, links...)",
-      type: 2, // SUB_COMMAND_GROUP
-      options: [
-        {
-          name: "extension",
-          description: "Extension hỗ trợ Steam & CS2",
-          type: 1,
-        },
-        {
-          name: "ket-ban-limited",
-          description: "Cách kết bạn khi acc Steam bị Limited ($5)",
-          type: 1,
-        },
-        {
-          name: "level",
-          description: "Các hình thức tăng Level Steam",
-          type: 1,
-        },
-        {
-          name: "links",
-          description: "Các đường link hỗ trợ Steam & CS2",
-          type: 1,
-        },
-        {
-          name: "recovery",
-          description: "Lấy lại tài khoản Steam bị hack",
-          type: 1,
-        },
-        {
-          name: "scam",
-          description: "Các hình thức lừa đảo trên Steam / Chợ dời CS",
-          type: 1,
-        },
-      ],
+      name: "topic",
+      description: "Chọn bài hướng dẫn cụ thể",
+      type: 3, // STRING
+      required: true,
+      autocomplete: true,
     },
   ],
 } as const;
