@@ -24,7 +24,12 @@ import {
   lookupSteamPlayer,
   resolveSteam64Id,
 } from "./steam.js";
-import { ITEM_TYPES, WEAR_FLOAT_RANGES, type Env } from "./types.js";
+import {
+  ITEM_TYPES,
+  WEAR_FLOAT_RANGES,
+  type CatalogItem,
+  type Env,
+} from "./types.js";
 
 interface DiscordOption {
   name: string;
@@ -216,7 +221,7 @@ async function handleMarketGetCommand(
   const query = getOptionValue(interaction.data?.options, "query");
 
   try {
-    let item;
+    let item: CatalogItem | undefined;
     let itemType: string | undefined;
     let wear: string | undefined;
     let variant: string = "Normal";
