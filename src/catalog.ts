@@ -204,6 +204,7 @@ export interface ParsedQuickQuery {
   tokens: string[];
   wear?: string;
   variant: "Normal" | "StatTrak™" | "Souvenir";
+  hasExplicitVariant: boolean;
 }
 
 const WEAR_ALIASES: Record<string, string> = {
@@ -294,6 +295,7 @@ export function parseQuickQuery(rawQuery: string): ParsedQuickQuery {
   let normalized = normalizeSearchText(rawQuery);
   let wear: string | undefined;
   let variant: "Normal" | "StatTrak™" | "Souvenir" = "Normal";
+  let hasExplicitVariant = false;
 
   const multiWordWears: Array<[string, string]> = [
     ["factory new", "Factory New"],
@@ -322,10 +324,12 @@ export function parseQuickQuery(rawQuery: string): ParsedQuickQuery {
     }
     if (tok === "st" || tok === "stattrak") {
       variant = "StatTrak™";
+      hasExplicitVariant = true;
       continue;
     }
     if (tok === "sv" || tok === "souvenir") {
       variant = "Souvenir";
+      hasExplicitVariant = true;
       continue;
     }
     if (TOKEN_ALIASES[tok]) {
@@ -335,14 +339,14 @@ export function parseQuickQuery(rawQuery: string): ParsedQuickQuery {
     }
   }
 
-  return { tokens, wear, variant };
+  return { tokens, wear, variant, hasExplicitVariant };
 }
 
 export interface QuickSearchMatch {
   type: string;
   item: CatalogItem;
   wear?: string;
-  variant: "Normal" | "StatTrak™" | "Souvenir";
+  variant: "Normal" | "StatTrak™" | "Souvenir" | "ALL";
   score: number;
 }
 
@@ -396,17 +400,20 @@ export function searchCatalogQuick(
     score -= Math.max(0, searchText.length - parsed.tokens.join(" ").length);
 
     const resolvedWear =
-      item.wears.length > 0
-        ? parsed.wear && item.wears.includes(parsed.wear)
-          ? parsed.wear
-          : item.wears[0]
+      item.wears.length > 0 && parsed.wear && item.wears.includes(parsed.wear)
+        ? parsed.wear
         : undefined;
+
+    const resolvedVariant: "Normal" | "StatTrak™" | "Souvenir" | "ALL" =
+      !resolvedWear && item.wears.length > 0 && !parsed.hasExplicitVariant
+        ? "ALL"
+        : parsed.variant;
 
     matches.push({
       type: entry.type,
       item,
       wear: resolvedWear,
-      variant: parsed.variant,
+      variant: resolvedVariant,
       score,
     });
   }
