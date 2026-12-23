@@ -13,7 +13,12 @@ import {
   searchCatalogQuick,
 } from "./catalog.js";
 import { GUIDES } from "./guides.js";
-import { buildPriceEmbed, fetchMarketSummary } from "./openskin.js";
+import {
+  buildAllVariantsEmbed,
+  buildPriceEmbed,
+  fetchAllVariantsSummary,
+  fetchMarketSummary,
+} from "./openskin.js";
 import {
   buildSteamEmbed,
   lookupSteamPlayer,
@@ -177,10 +182,20 @@ async function handleMarketGetAutocomplete(
   const matches = searchCatalogQuick(entries, query, 25);
 
   const choices = matches.map((m) => {
-    const marketHashName = buildMarketHashName(m.item, m.wear, m.variant);
-    const displayName = m.item.phase
-      ? `${marketHashName} — ${m.item.phase}`
-      : marketHashName;
+    let displayName: string;
+    if (!m.wear && m.item.wears.length > 0) {
+      const base = m.item.phase
+        ? `${m.item.baseName} — ${m.item.phase}`
+        : m.item.baseName;
+      const suffix =
+        m.variant === "ALL" ? "(All Wears & Variants)" : `(${m.variant} • All Wears)`;
+      displayName = `${base} ${suffix}`;
+    } else {
+      const marketHashName = buildMarketHashName(m.item, m.wear, m.variant);
+      displayName = m.item.phase
+        ? `${marketHashName} — ${m.item.phase}`
+        : marketHashName;
+    }
     const value = `__pick__:${m.type}|${m.item.id}|${m.wear ?? ""}|${m.variant}`;
     return {
       name: displayName.slice(0, 100),
@@ -229,6 +244,33 @@ async function handleMarketGetCommand(
     if (!item) {
       await editOriginalResponse(env, interaction.token, {
         content: `Không tìm thấy item nào khớp với **"${query}"**. Hãy thử gõ rõ hơn (vd: \`gut knife crimson web ft\`, \`butterfly lore fn\`).`,
+      });
+      return;
+    }
+
+    if (!wear && item.wears.length > 0) {
+      const variants =
+        variant === "ALL"
+          ? [
+              "Normal",
+              ...(item.stattrak ? ["StatTrak™"] : []),
+              ...(item.souvenir ? ["Souvenir"] : []),
+            ]
+          : [variant];
+
+      const queries = variants.flatMap((v) =>
+        item.wears.map((w) => ({
+          variant: v,
+          wear: w,
+          marketHashName: buildMarketHashName(item, w, v),
+        })),
+      );
+
+      const summary = await fetchAllVariantsSummary(queries, item.phase);
+      const embed = buildAllVariantsEmbed(item, summary, itemType);
+
+      await editOriginalResponse(env, interaction.token, {
+        embeds: [embed],
       });
       return;
     }
