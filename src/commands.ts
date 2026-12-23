@@ -1,6 +1,6 @@
 export const MARKET_COMMAND = {
   name: "market",
-  description: "Tra giá skin và item CS2 trên BUFF163 và CSFloat",
+  description: "Tra giá skin và item CS2 từ ByMykel CSGO-API & OpenSkin",
   options: [
     {
       name: "type",
@@ -43,12 +43,12 @@ export const MARKET_COMMAND = {
 export const MARKET_GET_COMMAND = {
   name: "market-get",
   description:
-    "Tra giá nhanh bằng từ khóa (Ví dụ: m9 ruby fn)",
+    "Tra giá nhanh bằng từ khóa (vd: gut knife crimson web ft, butterfly lore ft)",
   options: [
     {
       name: "query",
       description:
-        "Nhập nhanh tên item + wear/st/sv (Ví dụ: m9 ruby fn)",
+        "Nhập nhanh tên item + wear/st/sv (vd: ak redline st ft, m9 doppler p2 fn)",
       type: 3, // STRING
       required: true,
       autocomplete: true,
@@ -59,12 +59,12 @@ export const MARKET_GET_COMMAND = {
 export const STEAM_COMMAND = {
   name: "steam",
   description:
-    "Tra cứu nhanh thông tin player CS2",
+    "Tra cứu nhanh thông tin player CS2 (Steam, Faceit, Leetify, Premier, VAC)",
   options: [
     {
       name: "player",
       description:
-        "Link Steam, Steam64 ID, Custom ID, hoặc Friend Code",
+        "Link Steam, Steam64 ID, Custom ID, hoặc Friend Code (vd: A4DJY-RYNE)",
       type: 3, // STRING
       required: true,
     },
@@ -73,12 +73,12 @@ export const STEAM_COMMAND = {
 
 export const BERRY_HELP_COMMAND = {
   name: "berry-help",
-  description: "Xem hướng dẫn sử dụng các lệnh của bot",
+  description: "Xem hướng dẫn sử dụng các lệnh của Berry's Market Tracker",
 } as const;
 
 export const CHODOI_COMMAND = {
   name: "chodoi",
-  description: "Hiển thị link Chợ dời CS",
+  description: "Hiển thị link 2 group Facebook VN-CS:GO / VN-CS2 Chợ dời",
 } as const;
 
 export const ALL_COMMANDS = [
