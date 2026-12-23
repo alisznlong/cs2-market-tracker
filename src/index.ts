@@ -304,6 +304,34 @@ async function handleBerryHelpCommand(
   });
 }
 
+async function handleChodoiCommand(
+  interaction: DiscordInteraction,
+  env: Env,
+): Promise<void> {
+  const embeds = [
+    {
+      title: "VN-CS:GO Chợ dời",
+      url: "https://www.facebook.com/groups/vncsgocd/",
+      color: 0x1877f2,
+      description: [
+        "• Link chính: https://www.facebook.com/groups/vncsgocd/",
+        "• Link cố định: https://www.facebook.com/groups/1063177024092762",
+      ].join("\n"),
+    },
+    {
+      title: "VN-CS2 Chợ dời (group dự phòng)",
+      url: "https://www.facebook.com/groups/vncs2cd/",
+      color: 0x1877f2,
+      description: [
+        "• Link chính: https://www.facebook.com/groups/vncs2cd/",
+        "• Link cố định: https://www.facebook.com/groups/448422310914067",
+      ].join("\n"),
+    },
+  ];
+
+  await editOriginalResponse(env, interaction.token, { embeds });
+}
+
 async function handleSteamCommand(
   interaction: DiscordInteraction,
   env: Env,
@@ -487,6 +515,16 @@ export default {
       interaction.data?.name === "berry-help"
     ) {
       ctx.waitUntil(handleBerryHelpCommand(interaction, env));
+      return jsonResponse({
+        type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+      });
+    }
+
+    if (
+      interaction.type === InteractionType.APPLICATION_COMMAND &&
+      interaction.data?.name === "chodoi"
+    ) {
+      ctx.waitUntil(handleChodoiCommand(interaction, env));
       return jsonResponse({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
       });
