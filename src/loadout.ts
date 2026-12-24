@@ -359,9 +359,9 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
   const title = owner.startsWith(CUSTOM_PREFIX)
     ? "Loadout • " + clean(owner.slice(CUSTOM_PREFIX.length))
     : "Loadout của <@" + owner + ">";
-  const heading = full ? `# ${title}\n` : title;
-  if (!items.length)
-    return msg(heading + (full ? "Chưa có vật phẩm." : " chưa có vật phẩm."));
+  const itemCount = `${items.length} vật phẩm`;
+  const heading = full ? `# ${title}\n## 🍕 ${itemCount}` : title;
+  if (!items.length) return msg(full ? heading : title + " chưa có vật phẩm.");
   const { count } = paginate(items, page);
   if (page > count) return msg("Loadout chỉ có " + count + " trang.");
   // A merged legacy inventory may exceed the per-loadout limit.
@@ -411,11 +411,7 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
   return {
     ...msg(
       [
-        heading +
-          (full ? "" : " • ") +
-          items.length +
-          " vật phẩm" +
-          (full ? "" : ` • Trang ${page}/${count}`),
+        full ? heading : `${title} • ${itemCount} • Trang ${page}/${count}`,
         "**Tổng CSFloat** " + sum(usd, "$", fx.usdToVnd, missingCs),
         "**Tổng Buff163** " + sum(cny, "¥", fx.cnyToVnd, missingBuff),
       ].join("\n"),

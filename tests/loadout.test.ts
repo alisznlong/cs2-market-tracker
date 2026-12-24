@@ -182,7 +182,9 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.ok("embeds" in report);
   assert.equal(report.embeds.length, 6);
   assert.doesNotMatch(report.content, /Giá OpenSkin/);
-  assert.ok(report.content.startsWith("# Loadout của <@1>\n6 vật phẩm\n"));
+  assert.ok(
+    report.content.startsWith("# Loadout của <@1>\n## 🍕 6 vật phẩm\n"),
+  );
   assert.ok(
     (await run("1", "view")).content.startsWith(
       "Loadout của <@1> • 6 vật phẩm",
@@ -235,7 +237,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.match((await runLoadout(custom("101", {}), env)).content, /Đã tạo/);
   assert.equal(
     (await runLoadout(custom("1", {}, true), env)).content,
-    "# Loadout • panda\nChưa có vật phẩm.",
+    "# Loadout • panda\n## 🍕 0 vật phẩm",
   );
   assert.match(
     (await runLoadout(custom("202", { query: "m9 ruby fn" }), env)).content,
@@ -248,7 +250,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.ok("embeds" in panda && panda.embeds.length === 1);
   assert.ok(panda.embeds[0].description?.includes("/m9-bayonet/doppler-ruby"));
   assert.ok(!panda.content.includes("<@"));
-  assert.ok(panda.content.startsWith("# Loadout • panda\n1 vật phẩm\n"));
+  assert.ok(panda.content.startsWith("# Loadout • panda\n## 🍕 1 vật phẩm\n"));
   const pandaId = String(
     db
       .prepare(
