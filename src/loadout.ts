@@ -26,22 +26,73 @@ interface Row {
 }
 const LIMIT = 100;
 const PAGE = 10;
+
+// Each Discord message holds up to ten item embeds. Totals belong to the first.
+export function loadoutMessages(payload: {
+  content: string;
+  embeds?: unknown[];
+}) {
+  const { embeds, ...first } = payload;
+  if (!embeds?.length) return [first];
+  const messages: {
+    content: string;
+    embeds?: unknown[];
+    allowed_mentions?: { parse: never[] };
+  }[] = [];
+  for (let offset = 0; offset < embeds.length; offset += PAGE) {
+    messages.push({
+      ...(offset === 0
+        ? first
+        : msg(
+            `Vật phẩm ${offset + 1}–${Math.min(offset + PAGE, embeds.length)}/${embeds.length}`,
+          )),
+      embeds: embeds.slice(offset, offset + PAGE),
+    });
+  }
+  return messages;
+}
 const label = (r: Pick<Row, "market_name" | "phase">) =>
   r.market_name + (r.phase ? " — " + r.phase : "");
 const clean = (s: string) =>
   s.replace(/[\r\n\t]/g, " ").replace(/([*_~`|<>\\[\]])/g, "\\$1");
 const msg = (content: string) => ({ content, allowed_mentions: { parse: [] } });
 
-function input(i: Interaction) {
+const CUSTOM_PREFIX = "custom:";
+function input(i: Interaction, env: Env) {
   const actor = i.member?.user?.id ?? i.user?.id;
-  const publicView = i.data?.name === "loadout-view";
+  const command = i.data?.name;
+  const manage = command === "loadout-custom-set";
+  const custom = manage || command === "loadout-custom";
+  const publicView = command === "loadout-view" || command === "loadout-custom";
+  const denied =
+    manage &&
+    (!actor ||
+      !env.LOADOUT_ADMIN_IDS?.split(",").some((id) => id.trim() === actor));
   const top = i.data?.options ?? [];
-  const opts = publicView ? top : (top[0]?.options ?? []);
+  const opts = custom || publicView ? top : (top[0]?.options ?? []);
   const val = (key: string) => opts.find((o) => o.name === key)?.value;
-  const owner = publicView ? String(val("user") ?? "") : actor;
+  const name = String(val("name") ?? "")
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+  // Personal keys are numeric Discord IDs. Custom keys never contain an owner ID.
+  const owner = custom
+    ? CUSTOM_PREFIX + name
+    : publicView
+      ? String(val("user") ?? "")
+      : actor;
   return {
     owner,
-    action: publicView ? "view" : top[0]?.name,
+    custom,
+    name,
+    denied,
+    manage,
+    action: publicView
+      ? "view"
+      : manage
+        ? String(val("action") ?? (val("query") ? "add" : "open"))
+        : top[0]?.name,
     publicView,
     item: String(val("item") ?? ""),
     focus: opts.find((o) => o.focused),
@@ -60,11 +111,19 @@ async function rows(env: Env, owner: string) {
 }
 
 export async function loadoutChoices(i: Interaction, env: Env) {
-  const { owner, focus } = input(i);
-  if (!owner || !focus) return [];
+  const { owner, focus, custom, denied } = input(i, env);
+  if (denied || !owner || !focus) return [];
   const q = String(focus.value ?? "")
     .trim()
     .toLowerCase();
+  if (custom && focus.name === "name") {
+    const found = await env.DB.prepare(
+      "SELECT substr(owner_id,8) AS name FROM player_loadouts WHERE owner_id GLOB 'custom:*' AND instr(substr(owner_id,8),?)>0 ORDER BY owner_id LIMIT 25",
+    )
+      .bind(q.normalize("NFC"))
+      .all<{ name: string }>();
+    return found.results.map(({ name }) => ({ name, value: name }));
+  }
   if (focus.name === "query") {
     if (!q) return [];
     const matches = searchCatalogQuick(await getAllCatalogItems(env), q, 25);
@@ -211,9 +270,11 @@ function thumbnail(url?: string | null) {
   return url?.startsWith("https://") ? { url } : undefined;
 }
 
-async function view(env: Env, owner: string, page: number) {
+async function view(env: Env, owner: string, page: number, full: boolean) {
   const items = await rows(env, owner);
-  const title = "Loadout của <@" + owner + ">";
+  const title = owner.startsWith(CUSTOM_PREFIX)
+    ? "Loadout • " + clean(owner.slice(CUSTOM_PREFIX.length))
+    : "Loadout của <@" + owner + ">";
   if (!items.length) return msg(title + " chưa có vật phẩm.");
   const { count } = paginate(items, page);
   if (page > count) return msg("Loadout chỉ có " + count + " trang.");
@@ -264,49 +325,63 @@ async function view(env: Env, owner: string, page: number) {
         title +
           " • " +
           items.length +
-          " vật phẩm • Trang " +
-          page +
-          "/" +
-          count,
+          " vật phẩm" +
+          (full ? "" : ` • Trang ${page}/${count}`),
         "**Tổng CSFloat** " + sum(usd, "$", fx.usdToVnd, missingCs),
         "**Tổng Buff163** " + sum(cny, "¥", fx.cnyToVnd, missingBuff),
-        "Giá OpenSkin • Tổng các món có giá trên mọi trang",
+        "Giá OpenSkin • Tổng các món có giá trong loadout",
       ].join("\n"),
     ),
-    embeds: paginate(embeds, page).slice,
+    embeds: full ? embeds : paginate(embeds, page).slice,
   };
 }
 
 export async function runLoadout(i: Interaction, env: Env) {
-  const { action, owner, val, item, publicView } = input(i);
-  if (!owner || !/^\d+$/.test(owner))
+  const { action, owner, val, item, publicView, custom, name, denied, manage } =
+    input(i, env);
+  if (denied) return msg("Bạn không có quyền quản lý loadout tùy chỉnh.");
+  if (
+    custom &&
+    (!name || name.length > 50 || !/^[\p{L}\p{M}\p{N} _-]+$/u.test(name))
+  )
+    return msg(
+      "Tên cần 1–50 ký tự gồm chữ, số, khoảng trắng, gạch ngang hoặc gạch dưới.",
+    );
+  if (!owner || (!custom && !/^\d+$/.test(owner)))
     return msg("Không xác định được người dùng Discord.");
-  const page = Number(val("page") ?? 1);
+  const page = publicView ? 1 : Number(val("page") ?? 1);
   if (!Number.isSafeInteger(page) || page < 1)
     return msg("Trang không hợp lệ.");
   const db = env.DB;
-  if (action === "create") {
+  if (manage && action === "open") {
     const result = await db
       .prepare("INSERT OR IGNORE INTO player_loadouts(owner_id) VALUES (?)")
       .bind(owner)
       .run();
     return msg(
-      result.meta.changes
-        ? "Đã tạo loadout công khai. Dùng `/loadout add` để thêm vật phẩm."
-        : "Bạn đã có một loadout. Dùng `/loadout view` để xem.",
+      (result.meta.changes ? "Đã tạo" : "Đang quản lý") +
+        " loadout **" +
+        clean(name) +
+        "**. Dùng `query` để thêm món, `action` để sửa hoặc xóa. Xem bằng `/loadout-custom`.",
     );
   }
-  const found = await db
-    .prepare("SELECT owner_id FROM player_loadouts WHERE owner_id=?")
-    .bind(owner)
-    .all();
-  if (!found.results.length)
-    return msg(
-      publicView
-        ? "Người dùng này chưa tạo loadout."
-        : "Bạn chưa có loadout. Dùng `/loadout create`.",
-    );
-  if (action === "view") return view(env, owner, page);
+  if ((action === "edit" || action === "remove") && !item)
+    return msg("Chọn vật phẩm trong ô `item`.");
+  if (action !== "add") {
+    const found = await db
+      .prepare("SELECT owner_id FROM player_loadouts WHERE owner_id=?")
+      .bind(owner)
+      .all();
+    if (!found.results.length)
+      return msg(
+        custom
+          ? "Không tìm thấy loadout tùy chỉnh này."
+          : publicView
+            ? "Người dùng này chưa tạo loadout."
+            : "Bạn chưa có loadout. Dùng `/loadout add` để thêm món đầu tiên.",
+      );
+  }
+  if (action === "view") return view(env, owner, page, publicView);
   if (action === "delete") {
     if (val("confirm") !== true)
       return msg("Chưa xác nhận, không xóa loadout.");
@@ -339,14 +414,22 @@ export async function runLoadout(i: Interaction, env: Env) {
   const { market_name, phase, image } = replacement;
   const add = action === "add";
   const result = add
-    ? await db
-        .prepare(
-          `INSERT OR IGNORE INTO player_loadout_items(owner_id,market_name,phase,image)
+    ? (
+        await db.batch([
+          db
+            .prepare(
+              "INSERT OR IGNORE INTO player_loadouts(owner_id) VALUES (?)",
+            )
+            .bind(owner),
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO player_loadout_items(owner_id,market_name,phase,image)
       SELECT owner_id,?,?,? FROM player_loadouts WHERE owner_id=?
       AND (SELECT COUNT(*) FROM player_loadout_items WHERE owner_id=?) < ?`,
-        )
-        .bind(market_name, phase, image, owner, owner, LIMIT)
-        .run()
+            )
+            .bind(market_name, phase, image, owner, owner, LIMIT),
+        ])
+      )[1]
     : await db
         .prepare(
           `UPDATE OR IGNORE player_loadout_items SET market_name=?,phase=?,image=?

@@ -13,7 +13,7 @@ import {
   searchCatalogQuick,
 } from "./catalog.js";
 import { GUIDES } from "./guides.js";
-import { loadoutChoices, runLoadout } from "./loadout.js";
+import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
   buildAllVariantsEmbed,
   buildPriceEmbed,
@@ -331,9 +331,10 @@ async function handleBerryHelpCommand(
     "• `/guide steam <mục>`: Phòng tránh scam, lấy lại acc bị hack, tăng Level Steam, kết bạn acc Limited, extension & link hỗ trợ.",
     "",
     "### 5. Loadout CS2 công khai",
-    "• `/loadout create` → `/loadout add` (gõ m9 emerald fn rồi Enter) → `/loadout view`.",
+    "• `/loadout add` (gõ m9 emerald fn rồi Enter) tự tạo loadout khi thêm món đầu tiên. Xem bằng `/loadout view`.",
     "• Mỗi người có một loadout. Dùng `edit`, `remove`, `delete` để quản lý. Chỉ chủ sở hữu được sửa.",
-    "• `/loadout-view @user` xem loadout của người khác.",
+    "• `/loadout-view @user` xem toàn bộ loadout của người khác.",
+    "• `/loadout-custom name:panda` xem loadout tùy chỉnh. Quản trị viên dùng `/loadout-custom-set`.",
     "",
     "### 6. Link Group Chợ dời chuẩn — `/chodoi`",
     "Hiển thị link chính và link cố định của **VN-CS:GO Chợ dời** và **VN-CS2 Chợ dời (dự phòng)** để tránh vào nhầm group giả mạo.",
@@ -383,6 +384,7 @@ async function sendFollowupMessage(
   env: Env,
   interactionToken: string,
   payload: unknown,
+  retries = 0,
 ): Promise<void> {
   const url = `https://discord.com/api/v10/webhooks/${env.DISCORD_APPLICATION_ID}/${interactionToken}`;
   const res = await fetch(url, {
@@ -390,11 +392,19 @@ async function sendFollowupMessage(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  if (res.status === 429 && retries > 0) {
+    const body = await res.json() as {retry_after?:number};
+    const delay=Number(body.retry_after??1);
+    if(Number.isFinite(delay) && delay>=0 && delay<=8){
+      await new Promise(resolve=>setTimeout(resolve, Math.ceil(delay*1000)+100));
+      return sendFollowupMessage(env,interactionToken,payload,retries-1);
+    }
+  }
   if (!res.ok) {
     console.error(
       "Failed to send Discord followup message:",
       res.status,
-      await res.text(),
+      res.bodyUsed ? "" : await res.text(),
     );
   }
 }
@@ -630,15 +640,20 @@ export default {
       return jsonResponse({ type: InteractionResponseType.PONG });
     }
 
-    const isLoadout = interaction.data?.name === "loadout" || interaction.data?.name === "loadout-view";
+    const command = interaction.data?.name ?? "";
+    const isLoadout = ["loadout", "loadout-view", "loadout-custom", "loadout-custom-set"].includes(command);
     if (isLoadout && interaction.type === InteractionType.APPLICATION_COMMAND) {
       ctx.waitUntil(runLoadout(interaction, env).catch(() => {
         console.error("Loadout request failed");
         return { content: "Không thể xử lý loadout. Vui lòng thử lại sau." };
-      }).then(payload => editOriginalResponse(env, interaction.token, payload)));
+      }).then(async payload => {
+        const [first, ...more] = loadoutMessages(payload);
+        await editOriginalResponse(env, interaction.token, first);
+        for(const next of more) await sendFollowupMessage(env, interaction.token, next, 2);
+      }));
       return jsonResponse({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
-        data: { flags: interaction.data?.name === "loadout" ? 64 : 0 },
+        data: { flags: command === "loadout" || command === "loadout-custom-set" ? 64 : 0 },
       });
     }
 

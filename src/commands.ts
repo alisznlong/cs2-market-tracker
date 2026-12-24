@@ -131,11 +131,6 @@ export const LOADOUT_COMMAND = {
   options: [
     {
       type: 1,
-      name: "create",
-      description: "Tạo loadout mà mọi người có thể xem",
-    },
-    {
-      type: 1,
       name: "view",
       description: "Xem vật phẩm và tổng giá",
       options: [pageOption],
@@ -156,7 +151,7 @@ export const LOADOUT_COMMAND = {
     {
       type: 1,
       name: "add",
-      description: "Thêm vật phẩm",
+      description: "Thêm vật phẩm và tự tạo loadout công khai nếu chưa có",
       options: [queryOption],
     },
     {
@@ -184,11 +179,49 @@ export const LOADOUT_VIEW_COMMAND = {
       description: "Người dùng Discord",
       required: true,
     },
-    pageOption,
+  ],
+};
+
+const customName = {
+  type: 3,
+  name: "name",
+  description: "Tên loadout tùy chỉnh, ví dụ panda",
+  required: true,
+  autocomplete: true,
+  max_length: 50,
+};
+
+export const LOADOUT_CUSTOM_COMMAND = {
+  name: "loadout-custom",
+  description: "Xem tất cả vật phẩm trong loadout tùy chỉnh",
+  options: [customName],
+};
+
+export const LOADOUT_CUSTOM_SET_COMMAND = {
+  name: "loadout-custom-set",
+  description: "Quản trị viên tạo hoặc quản lý loadout tùy chỉnh theo tên",
+  options: [
+    customName,
+    {
+      type: 3,
+      name: "action",
+      description: "Bỏ trống để tạo hoặc mở bộ, nhập query để thêm món",
+      choices: [
+        { name: "Thêm vật phẩm", value: "add" },
+        { name: "Thay vật phẩm", value: "edit" },
+        { name: "Xóa vật phẩm", value: "remove" },
+        { name: "Xóa cả loadout", value: "delete" },
+      ],
+    },
+    { ...itemOption, required: false },
+    { ...queryOption, required: false },
+    { type: 5, name: "confirm", description: "Chọn True khi xóa cả loadout" },
   ],
 };
 
 export const ALL_COMMANDS = [
+  LOADOUT_CUSTOM_COMMAND,
+  LOADOUT_CUSTOM_SET_COMMAND,
   LOADOUT_COMMAND,
   LOADOUT_VIEW_COMMAND,
   MARKET_COMMAND,

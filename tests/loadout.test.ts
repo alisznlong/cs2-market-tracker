@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { loadoutChoices, runLoadout } from "../src/loadout.js";
+import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
 import type { Env } from "../src/types.js";
 
@@ -24,7 +24,11 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     2,
   );
   const env = {
+    LOADOUT_ADMIN_IDS: "101,202",
     DB: {
+      batch(statements: { run: () => unknown }[]) {
+        return statements.map((s) => s.run());
+      },
       prepare(sql: string) {
         const stmt = db.prepare(sql);
         return {
@@ -83,11 +87,10 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   };
   const run = (id: string, action: string, fields = {}) =>
     runLoadout(make(id, action, fields), env);
-  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 8);
+  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 10);
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
-  await run("1", "create");
-  assert.match((await run("1", "create")).content, /đã có/);
-  await run("2", "create");
+  await run("1", "add", { query: "nonexistent" });
+  assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   const choice = async (query: string) =>
     (await loadoutChoices(make("1", "add", { query }), env))[0].value;
   const emerald = await run("1", "add", { query: "m9 emerald fn" });
@@ -125,7 +128,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     assert.match(
       (await run("2", action, { item: id, query: "m9 ruby fn", user: "1" }))
         .content,
-      /Không tìm/,
+      /Không tìm|chưa có/,
     );
   assert.match(
     (await run("2", "add", { query: "ak redline ft" })).content,
@@ -168,6 +171,85 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.equal(report.embeds[0].thumbnail?.url, "https://example.com/Emerald");
   assert.match(report.content, /\$53\.00/);
   assert.match(report.content, /¥77\.00.*thiếu giá 2/);
+  const custom = (
+    id: string,
+    fields: Record<string, unknown>,
+    read = false,
+  ) => ({
+    user: { id },
+    data: {
+      name: read ? "loadout-custom" : "loadout-custom-set",
+      options: Object.entries({ name: "Panda", ...fields }).map(
+        ([name, value]) => ({ name, value }),
+      ),
+    },
+  });
+  for (const action of ["open", "add", "edit", "remove", "delete"]) {
+    assert.match(
+      (
+        await runLoadout(
+          custom("1", { action, query: "m9 ruby fn", confirm: true }),
+          env,
+        )
+      ).content,
+      /không có quyền/,
+    );
+  }
+  assert.match((await runLoadout(custom("101", {}), env)).content, /Đã tạo/);
+  assert.match(
+    (await runLoadout(custom("202", { query: "m9 ruby fn" }), env)).content,
+    /Đã thêm/,
+  );
+  const panda = await runLoadout(
+    custom("1", { name: "panda", action: "delete", confirm: true }, true),
+    env,
+  );
+  assert.ok("embeds" in panda && panda.embeds.length === 1);
+  assert.ok(!panda.content.includes("<@"));
+  const pandaId = String(
+    db
+      .prepare(
+        "SELECT id FROM player_loadout_items WHERE owner_id='custom:panda'",
+      )
+      .get()?.id,
+  );
+  assert.match(
+    (
+      await runLoadout(
+        custom("101", {
+          action: "edit",
+          item: pandaId,
+          query: "ak redline ft",
+        }),
+        env,
+      )
+    ).content,
+    /Đã cập nhật/,
+  );
+  assert.match(
+    (await runLoadout(custom("202", { action: "remove", item: pandaId }), env))
+      .content,
+    /Đã xóa/,
+  );
+  assert.match(
+    (await runLoadout(custom("202", { action: "delete", confirm: true }), env))
+      .content,
+    /Đã xóa/,
+  );
+  assert.match(
+    (await runLoadout(custom("1", {}, true), env)).content,
+    /Không tìm/,
+  );
+  for (let n = 0; n < 94; n++)
+    db.prepare(
+      "INSERT INTO player_loadout_items(owner_id,market_name) VALUES ('1',?)",
+    ).run("Test" + n);
+  const batches = loadoutMessages(await run("2", "public", { user: "1" }));
+  assert.equal(batches.length, 10);
+  assert.equal(
+    batches.flatMap((b) => ("embeds" in b ? b.embeds : [])).length,
+    100,
+  );
   assert.match((await run("1", "remove", { item: id })).content, /Đã xóa/);
   assert.match(
     (
