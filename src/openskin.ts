@@ -274,7 +274,7 @@ function fmtCnyWithVnd(
   return `**${fmtCny(cny)}** (~${fmtVnd(cny * rates.cnyToVnd)})`;
 }
 
-function hexToDiscordColor(hex?: string): number {
+export function hexToDiscordColor(hex?: string): number {
   if (!hex) return 0x2b2d31;
   const cleaned = hex.replace(/^#/, "");
   const parsed = Number.parseInt(cleaned, 16);
@@ -345,7 +345,7 @@ function formatBuffSection(
   ].join("\n");
 }
 
-function buildCsfloatLink(
+export function buildCsfloatLink(
   baseLink: string | undefined,
   paintIndex?: string,
 ): string | undefined {
@@ -454,6 +454,22 @@ export function getSkincraftUrl(
   return weaponSlug ? `https://skincraft.gg/weapons/${weaponSlug}/vanilla` : null;
 }
 
+export function formatItemMeta(catalogItem: CatalogItem) {
+  const metaParts: string[] = [];
+  if (catalogItem.rarityName) {
+    metaParts.push(`Độ hiếm: **${catalogItem.rarityName}**`);
+  }
+  if (
+    catalogItem.minFloat !== undefined &&
+    catalogItem.maxFloat !== undefined
+  ) {
+    metaParts.push(
+      `Float: **${catalogItem.minFloat} – ${catalogItem.maxFloat}**`,
+    );
+  }
+  return metaParts.join(" | ");
+}
+
 export function buildPriceEmbed(
   marketHashName: string,
   catalogItem: CatalogItem,
@@ -504,18 +520,7 @@ export function buildPriceEmbed(
     ? `${data.item || marketHashName} — ${catalogItem.phase}`
     : data.item || marketHashName;
 
-  const metaParts: string[] = [];
-  if (catalogItem.rarityName) {
-    metaParts.push(`Độ hiếm: **${catalogItem.rarityName}**`);
-  }
-  if (
-    catalogItem.minFloat !== undefined &&
-    catalogItem.maxFloat !== undefined
-  ) {
-    metaParts.push(
-      `Float: **${catalogItem.minFloat} – ${catalogItem.maxFloat}**`,
-    );
-  }
+  const meta = formatItemMeta(catalogItem);
 
   const sections: string[] = [];
   if (skincraftUrl) {
@@ -523,9 +528,7 @@ export function buildPriceEmbed(
       `### [**Inspect trực tiếp trên skincraft.gg**](${skincraftUrl})`,
     );
   }
-  if (metaParts.length > 0) {
-    sections.push(metaParts.join(" | "));
-  }
+  if (meta) sections.push(meta);
 
   sections.push(
     formatCsfloatSection(
@@ -649,21 +652,8 @@ export function buildAllVariantsEmbed(
     );
   }
 
-  const metaParts: string[] = [];
-  if (catalogItem.rarityName) {
-    metaParts.push(`Độ hiếm: **${catalogItem.rarityName}**`);
-  }
-  if (
-    catalogItem.minFloat !== undefined &&
-    catalogItem.maxFloat !== undefined
-  ) {
-    metaParts.push(
-      `Float: **${catalogItem.minFloat} – ${catalogItem.maxFloat}**`,
-    );
-  }
-  if (metaParts.length > 0) {
-    descParts.push(metaParts.join(" | "));
-  }
+  const meta = formatItemMeta(catalogItem);
+  if (meta) descParts.push(meta);
 
   const byVariant = new Map<string, VariantWearPrice[]>();
   for (const row of rows) {

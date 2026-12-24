@@ -4,7 +4,14 @@ import {
   getItemsByType,
   searchCatalogQuick,
 } from "./catalog.js";
-import { fetchExchangeRates } from "./openskin.js";
+import {
+  buildCsfloatLink,
+  fetchExchangeRates,
+  formatItemMeta,
+  getSkincraftUrl,
+  hexToDiscordColor,
+} from "./openskin.js";
+import type { IndexedCatalogEntry } from "./catalog.js";
 import { ITEM_TYPES, type Env } from "./types.js";
 
 type Option = {
@@ -153,7 +160,7 @@ export async function loadoutChoices(i: Interaction, env: Env) {
     .filter((c) => c.name.toLowerCase().includes(q) || String(c.id).includes(q))
     .slice(0, 25)
     .map((c) => ({
-      name: ("#" + c.id + " " + c.name).slice(0, 100),
+      name: c.name.slice(0, 100),
       value: String(c.id),
     }));
 }
@@ -165,6 +172,8 @@ async function resolveItem(env: Env, value: unknown) {
     if (!best) return;
     const { item, wear, variant } = best;
     return {
+      item,
+      type: best.type,
       market_name: buildMarketHashName(
         item,
         wear,
@@ -197,6 +206,8 @@ async function resolveItem(env: Env, value: unknown) {
   )
     return;
   return {
+    item,
+    type: ITEM_TYPES[index].value,
     market_name: buildMarketHashName(item, wear, variant),
     phase: item.phase ?? "",
     image: item.image ?? null,
@@ -206,6 +217,7 @@ async function resolveItem(env: Env, value: unknown) {
 type Ask = { ask?: number; native_currency?: { ask?: number; code?: string } };
 type Market = Ask & { patterns?: (Ask & { pattern: string })[] };
 type Price = {
+  links?: { csfloat?: string };
   item?: string;
   pattern?: string;
   icon_url?: string;
@@ -213,7 +225,9 @@ type Price = {
   buff?: Market;
 };
 
-async function prices(items: Row[]): Promise<(Price | undefined)[]> {
+async function prices(
+  items: Pick<Row, "market_name" | "phase">[],
+): Promise<(Price | undefined)[]> {
   try {
     const res = await fetch("https://api.openskin.dev/v1/prices/batch", {
       method: "POST",
@@ -270,6 +284,76 @@ function thumbnail(url?: string | null) {
   return url?.startsWith("https://") ? { url } : undefined;
 }
 
+type Details = Pick<IndexedCatalogEntry, "item" | "type">;
+async function catalogDetails(env: Env, items: Row[]) {
+  // Match stored names, including items saved before metadata was displayed.
+  const wanted = new Map<string, Row[]>();
+  for (const row of items) {
+    const base = row.market_name
+      .replace(/^(★ )?StatTrak™ /, "$1")
+      .replace(/^Souvenir /, "")
+      .replace(
+        / \((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred)\)$/,
+        "",
+      );
+    for (const key of new Set([row.market_name, base])) {
+      const group = wanted.get(key) ?? [];
+      group.push(row);
+      wanted.set(key, group);
+    }
+  }
+  const matches = new Map<number, Details>();
+  for (const entry of await getAllCatalogItems(env)) {
+    const { item } = entry;
+    const group = wanted.get(item.baseName);
+    if (!group) continue;
+    for (const row of group) {
+      if ((item.phase ?? "") !== row.phase) continue;
+      const variant = /^(★ )?StatTrak™ /.test(row.market_name)
+        ? "StatTrak™"
+        : row.market_name.startsWith("Souvenir ")
+          ? "Souvenir"
+          : "Normal";
+      const wear = item.wears.find((w) =>
+        row.market_name.endsWith(" (" + w + ")"),
+      );
+      if (buildMarketHashName(item, wear, variant) === row.market_name)
+        matches.set(row.id, entry);
+    }
+  }
+  return matches;
+}
+
+function itemEmbed(
+  row: Omit<Row, "id">,
+  details?: Details,
+  quote?: Price,
+  priceLine?: string,
+) {
+  const item = details?.item;
+  const inspect =
+    item &&
+    getSkincraftUrl(item.baseName, details?.type, item.isFlatItem, item.phase);
+  const link =
+    quote?.links?.csfloat ??
+    "https://csfloat.com/search?sort_by=lowest_price&market_hash_name=" +
+      encodeURIComponent(row.market_name);
+  const description = [
+    inspect && `### [**Inspect trực tiếp trên skincraft.gg**](${inspect})`,
+    item && formatItemMeta(item),
+    priceLine,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return {
+    title: label(row).slice(0, 256),
+    url: buildCsfloatLink(link, item?.paintIndex),
+    description: description || undefined,
+    thumbnail: thumbnail(row.image || quote?.icon_url),
+    color: item?.rarityColor ? hexToDiscordColor(item.rarityColor) : 0x5865f2,
+  };
+}
+
 async function view(env: Env, owner: string, page: number, full: boolean) {
   const items = await rows(env, owner);
   const title = owner.startsWith(CUSTOM_PREFIX)
@@ -281,12 +365,16 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
   // A merged legacy inventory may exceed the per-loadout limit.
   const quotes: (Price | undefined)[] = [];
   const rates = fetchExchangeRates();
+  const catalog = catalogDetails(env, items).catch(
+    () => new Map<number, Details>(),
+  );
   for (let offset = 0; offset < items.length; offset += LIMIT) {
     const batch = items.slice(offset, offset + LIMIT);
     const result = await prices(batch);
     for (let n = 0; n < batch.length; n++) quotes.push(result[n]);
   }
   const fx = await rates;
+  const details = await catalog;
   let usd = 0,
     cny = 0,
     missingCs = 0,
@@ -300,16 +388,15 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
     else usd += cs;
     if (buff === null) missingBuff++;
     else cny += buff;
-    return {
-      title: ("#" + r.id + " • " + label(r)).slice(0, 256),
-      description:
-        "**CSFloat** " +
+    return itemEmbed(
+      r,
+      details.get(r.id),
+      quotes[n],
+      "**CSFloat** " +
         money(cs, "$") +
         "   •   **Buff163** " +
         money(buff, "¥"),
-      thumbnail: thumbnail(r.image || quotes[n]?.icon_url),
-      color: 0x5865f2,
-    };
+    );
   });
   const sum = (v: number, symbol: string, rate: number, missing: number) =>
     missing === items.length
@@ -329,7 +416,6 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
           (full ? "" : ` • Trang ${page}/${count}`),
         "**Tổng CSFloat** " + sum(usd, "$", fx.usdToVnd, missingCs),
         "**Tổng Buff163** " + sum(cny, "¥", fx.cnyToVnd, missingBuff),
-        "Giá OpenSkin • Tổng các món có giá trong loadout",
       ].join("\n"),
     ),
     embeds: full ? embeds : paginate(embeds, page).slice,
@@ -448,11 +534,7 @@ export async function runLoadout(i: Interaction, env: Env) {
   return {
     ...msg(add ? "Đã thêm vật phẩm." : "Đã cập nhật vật phẩm."),
     embeds: [
-      {
-        title: label(replacement).slice(0, 256),
-        thumbnail: thumbnail(image),
-        color: 0x5865f2,
-      },
+      itemEmbed(replacement, replacement, (await prices([replacement]))[0]),
     ],
   };
 }

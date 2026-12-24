@@ -46,6 +46,11 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
         key.endsWith(":knives")
           ? ["Ruby", "Sapphire", "Emerald"].map((phase) => ({
               id: phase,
+              rarityName: "Covert",
+              rarityColor: "#eb4b4b",
+              minFloat: 0,
+              maxFloat: 0.08,
+              paintIndex: phase === "Emerald" ? "568" : "415",
               phase,
               baseName:
                 phase === "Emerald"
@@ -75,7 +80,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     const options = Object.entries(fields).map(([name, value]) => ({
       name,
       value,
-      focused: name === "query",
+      focused: name === "query" || name === "item",
     }));
     return {
       member: { user: { id } },
@@ -87,6 +92,11 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   };
   const run = (id: string, action: string, fields = {}) =>
     runLoadout(make(id, action, fields), env);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  globalThis.fetch = async () => Response.json({}, { status: 503 });
   assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 10);
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   await run("1", "add", { query: "nonexistent" });
@@ -100,6 +110,10 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     /Gamma Doppler \(Factory New\) — Emerald/,
   );
   assert.equal(emerald.embeds[0].thumbnail?.url, "https://example.com/Emerald");
+  assert.match(emerald.embeds[0].url!, /csfloat\.com\/search.*paint_index=568/);
+  assert.ok(emerald.embeds[0].description?.includes("Float: **0 – 0.08**"));
+  const [first] = await loadoutChoices(make("1", "remove", { item: "" }), env);
+  assert.equal(first.name, emerald.embeds[0].title);
   for (const query of [
     "ak redline ft",
     "ak redline mw",
@@ -135,10 +149,6 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     /Đã thêm/,
   );
   assert.match((await run("1", "delete", { confirm: false })).content, /Chưa/);
-  const original = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = original;
-  });
   globalThis.fetch = async (url, init) => {
     if (String(url).includes("er-api"))
       return Response.json({ rates: { VND: 26000, CNY: 7 } });
@@ -146,6 +156,9 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     return Response.json({
       results: items.map((p: any) => ({
         ...p,
+        links: {
+          csfloat: "https://csfloat.com/search?def_index=508&paint_index=999",
+        },
         csfloat: {
           ask: 1,
           patterns: [
@@ -168,6 +181,24 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   const report = await run("2", "public", { user: "1" });
   assert.ok("embeds" in report);
   assert.equal(report.embeds.length, 6);
+  assert.doesNotMatch(report.content, /Giá OpenSkin/);
+  assert.equal(report.embeds[0].title, emerald.embeds[0].title);
+  assert.equal(
+    report.embeds[0].url,
+    "https://csfloat.com/search?def_index=508&paint_index=568",
+  );
+  assert.equal(report.embeds[0].color, 0xeb4b4b);
+  assert.ok(
+    report.embeds[0].description?.includes(
+      "Độ hiếm: **Covert** | Float: **0 – 0.08**",
+    ),
+  );
+  assert.ok(
+    report.embeds[0].description?.includes(
+      "https://skincraft.gg/weapons/m9-bayonet/gamma-doppler-emerald",
+    ),
+  );
+  assert.ok(report.embeds[3].description?.includes("/ak-47/redline"));
   assert.equal(report.embeds[0].thumbnail?.url, "https://example.com/Emerald");
   assert.match(report.content, /\$53\.00/);
   assert.match(report.content, /¥77\.00.*thiếu giá 2/);
@@ -205,6 +236,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     env,
   );
   assert.ok("embeds" in panda && panda.embeds.length === 1);
+  assert.ok(panda.embeds[0].description?.includes("/m9-bayonet/doppler-ruby"));
   assert.ok(!panda.content.includes("<@"));
   const pandaId = String(
     db
