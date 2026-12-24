@@ -32,7 +32,7 @@ async function main() {
   }
 
   console.log(
-    `Successfully registered /market & /market-get commands (${guildId ? `guild ${guildId}` : "global"})!`,
+    `Successfully registered ${ALL_COMMANDS.length} commands (${guildId ? `guild ${guildId}` : "global"})!`,
   );
 }
 

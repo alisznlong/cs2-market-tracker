@@ -13,6 +13,7 @@ import {
   searchCatalogQuick,
 } from "./catalog.js";
 import { GUIDES } from "./guides.js";
+import { loadoutChoices, runLoadout } from "./loadout.js";
 import {
   buildAllVariantsEmbed,
   buildPriceEmbed,
@@ -34,12 +35,14 @@ import {
 interface DiscordOption {
   name: string;
   type: number;
-  value?: string;
+  value?: string | number | boolean;
   focused?: boolean;
   options?: DiscordOption[];
 }
 
 interface DiscordInteraction {
+  member?: { user?: { id: string } };
+  user?: { id: string };
   type: number;
   token: string;
   data?: {
@@ -59,7 +62,7 @@ function getOptionValue(
   options: DiscordOption[] | undefined,
   name: string,
 ): string {
-  return options?.find((opt) => opt.name === name)?.value?.trim() ?? "";
+  return String(options?.find((opt) => opt.name === name)?.value ?? "").trim();
 }
 
 async function handleAutocomplete(
@@ -75,7 +78,7 @@ async function handleAutocomplete(
     });
   }
 
-  const query = focused.value ?? "";
+  const query = String(focused.value ?? "");
   const selectedType = getOptionValue(options, "type");
   const selectedWeapon = getOptionValue(options, "weapon");
   const selectedSkin = getOptionValue(options, "skin");
@@ -327,7 +330,12 @@ async function handleBerryHelpCommand(
     "• `/guide cs <mục>`: Mua/bán skin, mua Prime, lấy lại Prime, check legit, Trust Factor, Cooldown, map tập, chế độ chơi, xem demo FACEIT & VAC Live...",
     "• `/guide steam <mục>`: Phòng tránh scam, lấy lại acc bị hack, tăng Level Steam, kết bạn acc Limited, extension & link hỗ trợ.",
     "",
-    "### 5. Link Group Chợ dời chuẩn — `/chodoi`",
+    "### 5. Loadout CS2 công khai",
+    "• `/loadout create` → `/loadout add` (gõ m9 emerald fn rồi Enter) → `/loadout view`.",
+    "• Mỗi người có một loadout. Dùng `edit`, `remove`, `delete` để quản lý. Chỉ chủ sở hữu được sửa.",
+    "• `/loadout-view @user` xem loadout của người khác.",
+    "",
+    "### 6. Link Group Chợ dời chuẩn — `/chodoi`",
     "Hiển thị link chính và link cố định của **VN-CS:GO Chợ dời** và **VN-CS2 Chợ dời (dự phòng)** để tránh vào nhầm group giả mạo.",
   ].join("\n");
 
@@ -395,7 +403,7 @@ function handleGuideAutocomplete(interaction: DiscordInteraction): Response {
   const options = interaction.data?.options ?? [];
   const category = getOptionValue(options, "category");
   const focused = options.find((opt) => opt.focused);
-  const query = focused?.value ?? "";
+  const query = String(focused?.value ?? "");
 
   const entries = Object.entries(GUIDES).filter(
     ([, entry]) => !category || entry.group === category,
@@ -622,7 +630,23 @@ export default {
       return jsonResponse({ type: InteractionResponseType.PONG });
     }
 
+    const isLoadout = interaction.data?.name === "loadout" || interaction.data?.name === "loadout-view";
+    if (isLoadout && interaction.type === InteractionType.APPLICATION_COMMAND) {
+      ctx.waitUntil(runLoadout(interaction, env).catch(() => {
+        console.error("Loadout request failed");
+        return { content: "Không thể xử lý loadout. Vui lòng thử lại sau." };
+      }).then(payload => editOriginalResponse(env, interaction.token, payload)));
+      return jsonResponse({
+        type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { flags: interaction.data?.name === "loadout" ? 64 : 0 },
+      });
+    }
+
     if (interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
+      if (isLoadout) {
+        const choices = await loadoutChoices(interaction, env).catch(() => []);
+        return jsonResponse({ type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices } });
+      }
       if (interaction.data?.name === "market-get") {
         return handleMarketGetAutocomplete(interaction, env);
       }

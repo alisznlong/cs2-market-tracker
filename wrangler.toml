@@ -7,6 +7,11 @@ binding = "CATALOG_KV"
 # Thay bằng KV Namespace ID thật sau khi chạy: npx wrangler kv namespace create CATALOG_KV
 id = "a5d9796fa3614416b6a4c800083d1668"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "cs2-discord-bot-data"
+database_id = "ec550a8c-05cf-447f-9cff-afcc4242c981"
+
 # Secrets cần cấu hình bằng `wrangler secret put` hoặc GitHub Actions:
 # - DISCORD_PUBLIC_KEY
 # - DISCORD_APPLICATION_ID

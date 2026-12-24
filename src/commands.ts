@@ -4,14 +4,16 @@ export const MARKET_COMMAND = {
   options: [
     {
       name: "type",
-      description: "Kiểu vũ khí hoặc loại item (Rifles, Pistols, Knives, Cases...)",
+      description:
+        "Kiểu vũ khí hoặc loại item (Rifles, Pistols, Knives, Cases...)",
       type: 3, // STRING
       required: true,
       autocomplete: true,
     },
     {
       name: "weapon",
-      description: "Tên vũ khí hoặc nhóm item (ví dụ: AK-47, M4A4, Karambit...)",
+      description:
+        "Tên vũ khí hoặc nhóm item (ví dụ: AK-47, M4A4, Karambit...)",
       type: 3, // STRING
       required: true,
       autocomplete: true,
@@ -25,7 +27,8 @@ export const MARKET_COMMAND = {
     },
     {
       name: "wear",
-      description: "Độ mòn / Float (Factory New, Minimal Wear, Field-Tested...)",
+      description:
+        "Độ mòn / Float (Factory New, Minimal Wear, Field-Tested...)",
       type: 3, // STRING
       required: false,
       autocomplete: true,
@@ -42,13 +45,11 @@ export const MARKET_COMMAND = {
 
 export const MARKET_GET_COMMAND = {
   name: "market-get",
-  description:
-    "Tra giá nhanh bằng từ khóa (Ví dụ: m9 ruby fn)",
+  description: "Tra giá nhanh bằng từ khóa (Ví dụ: m9 ruby fn)",
   options: [
     {
       name: "query",
-      description:
-        "Nhập nhanh tên item + wear/st/sv (Ví dụ: m9 ruby fn)",
+      description: "Nhập nhanh tên item + wear/st/sv (Ví dụ: m9 ruby fn)",
       type: 3, // STRING
       required: true,
       autocomplete: true,
@@ -58,13 +59,11 @@ export const MARKET_GET_COMMAND = {
 
 export const STEAM_COMMAND = {
   name: "steam",
-  description:
-    "Tra cứu nhanh thông tin player CS2",
+  description: "Tra cứu nhanh thông tin player CS2",
   options: [
     {
       name: "player",
-      description:
-        "Link Steam, Steam64 ID, Custom ID, hoặc Friend Code",
+      description: "Link Steam, Steam64 ID, Custom ID, hoặc Friend Code",
       type: 3, // STRING
       required: true,
     },
@@ -105,7 +104,93 @@ export const GUIDE_COMMAND = {
   ],
 } as const;
 
+const queryOption = {
+  type: 3,
+  name: "query",
+  description: "Gõ tên viết tắt rồi Enter (vd: m9 emerald fn) hoặc chọn gợi ý",
+  required: true,
+  autocomplete: true,
+};
+const itemOption = {
+  type: 3,
+  name: "item",
+  description: "Chọn dòng vật phẩm",
+  required: true,
+  autocomplete: true,
+};
+const pageOption = {
+  type: 4,
+  name: "page",
+  description: "Trang kết quả",
+  min_value: 1,
+};
+
+export const LOADOUT_COMMAND = {
+  name: "loadout",
+  description: "Quản lý loadout CS2 của bạn và xem giá trị hiện tại",
+  options: [
+    {
+      type: 1,
+      name: "create",
+      description: "Tạo loadout mà mọi người có thể xem",
+    },
+    {
+      type: 1,
+      name: "view",
+      description: "Xem vật phẩm và tổng giá",
+      options: [pageOption],
+    },
+    {
+      type: 1,
+      name: "delete",
+      description: "Xóa loadout và toàn bộ vật phẩm bên trong",
+      options: [
+        {
+          type: 5,
+          name: "confirm",
+          description: "Chọn True để xác nhận xóa",
+          required: true,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: "add",
+      description: "Thêm vật phẩm",
+      options: [queryOption],
+    },
+    {
+      type: 1,
+      name: "edit",
+      description: "Thay vật phẩm trong loadout",
+      options: [itemOption, queryOption],
+    },
+    {
+      type: 1,
+      name: "remove",
+      description: "Xóa một dòng vật phẩm",
+      options: [itemOption],
+    },
+  ],
+};
+
+export const LOADOUT_VIEW_COMMAND = {
+  name: "loadout-view",
+  description: "Xem loadout CS2 của người khác",
+  options: [
+    {
+      type: 6,
+      name: "user",
+      description: "Người dùng Discord",
+      required: true,
+    },
+    pageOption,
+  ],
+};
+
 export const ALL_COMMANDS = [
+  LOADOUT_COMMAND,
+  LOADOUT_VIEW_COMMAND,
   MARKET_COMMAND,
   MARKET_GET_COMMAND,
   STEAM_COMMAND,

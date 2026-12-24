@@ -1,5 +1,6 @@
 export interface Env {
   CATALOG_KV: KVNamespace;
+  DB: D1Database;
   DISCORD_PUBLIC_KEY: string;
   DISCORD_APPLICATION_ID: string;
   STEAM_API_KEY?: string;
