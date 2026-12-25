@@ -19,6 +19,7 @@ import {
   hexToDiscordColor,
 } from "./openskin.js";
 import type { IndexedCatalogEntry } from "./catalog.js";
+import { buildBuffLink, prepareBuffTags } from "./buff.js";
 import { ITEM_TYPES, type Env } from "./types.js";
 
 type Option = {
@@ -282,7 +283,7 @@ async function prices(
       results?: Price[];
       data?: Record<string, Price>;
     };
-    return items.map((r, n) => {
+    const quotes = items.map((r, n) => {
       const p = body.results?.[n] ?? body.data?.[r.market_name];
       if (
         !p ||
@@ -292,6 +293,10 @@ async function prices(
         return;
       return p;
     });
+    await prepareBuffTags(
+      items.map((r, n) => ({ link: quotes[n]?.links?.buff, phase: r.phase })),
+    );
+    return quotes;
   } catch {
     return [];
   }
@@ -377,9 +382,9 @@ function itemEmbed(
     buildCsfloatLink(link, item?.paintIndex, row.market_name),
     row.seed,
   );
-  const buff = patternLink(quote?.links?.buff, row.seed);
-  if (row.seed !== undefined) {
-    const suffix = priceLine ? " - Giá base" : "";
+  const buff = buildBuffLink(quote?.links?.buff, row.phase, row.seed);
+  if (row.seed !== undefined || row.phase) {
+    const suffix = priceLine && row.seed !== undefined ? " - Giá base" : "";
     priceLine ??= buff ? "**CSFloat**   •   **Buff163**" : "**CSFloat**";
     if (cs)
       priceLine = priceLine.replace(

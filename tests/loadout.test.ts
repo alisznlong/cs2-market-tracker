@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
+import { buildBuffLink, prepareBuffTags } from "../src/buff.js";
 import { buildPriceEmbed, buildAllVariantsEmbed } from "../src/openskin.js";
 import {
   checkPattern,
@@ -182,7 +183,9 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
         ...p,
         links: {
           csfloat: "https://csfloat.com/search?def_index=508&paint_index=999",
-          buff: "https://buff.163.com/goods/33882",
+          buff:
+            "https://buff.163.com/goods/" +
+            (p.pattern === "Emerald" ? "43104" : p.pattern ? "43091" : "33882"),
         },
         csfloat: {
           ask: 1,
@@ -206,6 +209,13 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   const report = await run("2", "public", { user: "1" });
   assert.ok("embeds" in report);
   assert.equal(report.embeds.length, 6);
+  assert.match(
+    report.embeds[0].description!,
+    /43104#tab=selling&tag_ids=447255&page_num=1/,
+  );
+  assert.ok(
+    report.embeds.some((e) => e.description?.includes("tag_ids=446994")),
+  );
   assert.doesNotMatch(report.content, /Giá OpenSkin/);
   assert.ok(
     report.content.startsWith("# Loadout của <@1>\n## 🍕 6 vật phẩm\n"),
@@ -322,6 +332,29 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     csfloatPhase: null,
     buffPhase: null,
   }));
+  const rubyItem = { ...blue.item, phase: "Ruby" };
+  const rubyPrices = {
+    ...prices,
+    links: { buff: "https://buff.163.com/goods/43091" },
+  };
+  const ruby = buildPriceEmbed("M9", rubyItem, {
+    ...summary,
+    prices: rubyPrices,
+  });
+  assert.match(ruby.description, /43091#tab=selling&tag_ids=446994&page_num=1/);
+  const variants = buildAllVariantsEmbed(rubyItem, {
+    rates,
+    rows: ["43091", "43803", "43092"].map((id) => ({
+      ...rows[0],
+      prices: {
+        ...prices,
+        links: { buff: "https://buff.163.com/goods/" + id },
+      },
+    })),
+  });
+  const all = variants.fields.map((f) => f.value).join("\n");
+  for (const tag of [446994, 447099, 2772364])
+    assert.ok(all.includes("tag_ids=" + tag));
   const multi = buildAllVariantsEmbed(
     blue.item,
     { rates, rows },
@@ -478,4 +511,45 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
       .get()?.n,
     1,
   );
+});
+
+test("BUFF finish filters preserve seed and never guess missing tags", async (t) => {
+  const base = "https://buff.163.com/goods/";
+  assert.equal(
+    buildBuffLink(base + "43011", "Phase 3", 555),
+    base + "43011#tab=selling&tag_ids=447197&page_num=1&paintseed=555",
+  );
+  assert.equal(
+    buildBuffLink(base + "43091", "Black Pearl"),
+    base + "43091#tab=selling&tag_ids=446993&page_num=1",
+  );
+  assert.equal(buildBuffLink(base + "43091", "Emerald"), undefined);
+  assert.equal(buildBuffLink(base + "33882"), base + "33882");
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(
+      '{"category":"unlock_style","id":12345,"name":"Phase2"}',
+    );
+  };
+  const row = { link: base + "99999999", phase: "Phase 2" };
+  await prepareBuffTags([row, row]);
+  await prepareBuffTags([row]);
+  assert.equal(calls, 1);
+  assert.match(buildBuffLink(row.link, row.phase)!, /tag_ids=12345/);
+  assert.equal(buildBuffLink(row.link, "Phase 1"), undefined);
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(null, { status: 429 });
+  };
+  const missing = { link: base + "99999998", phase: "Emerald" };
+  await prepareBuffTags([missing]);
+  await prepareBuffTags([{ link: base + "99999997", phase: "Ruby" }]);
+  assert.equal(calls, 2);
+  assert.equal(buildBuffLink(missing.link, missing.phase), undefined);
+  assert.match(buildBuffLink(base + "43104", "Emerald")!, /tag_ids=447255/);
 });

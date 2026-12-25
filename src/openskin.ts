@@ -1,5 +1,6 @@
 import type { CatalogItem } from "./types.js";
 import { patternLink } from "./patterns.js";
+import { buildBuffLink, prepareBuffTags } from "./buff.js";
 
 const OPENSKIN_API_BASE = "https://api.openskin.dev";
 
@@ -231,6 +232,7 @@ export async function fetchMarketSummary(
   if (pricesRes.status === "rejected") {
     throw pricesRes.reason;
   }
+  if (phase) await prepareBuffTags([{link:pricesRes.value?.links?.buff,phase}]);
 
   return {
     prices: pricesRes.value,
@@ -564,7 +566,7 @@ export function buildPriceEmbed(
       buffEntry,
       summary.buffAvg7d,
       rates,
-      patternLink(data.links?.buff, seed),
+      buildBuffLink(data.links?.buff, catalogItem.phase, seed),
       catalogItem.phase,
       basePrice,
     ),
@@ -643,6 +645,7 @@ export async function fetchAllVariantsSummary(
     ),
   ]);
 
+  if (phase) await prepareBuffTags(rows.map(r=>({link:r.prices?.links?.buff,phase})));
   return { rows, rates };
 }
 
@@ -704,7 +707,7 @@ export function buildAllVariantsEmbed(
         catalogItem.paintIndex,
         row.marketHashName,
       ), seed);
-      const buffLink = patternLink(p?.links?.buff, seed);
+      const buffLink = buildBuffLink(p?.links?.buff, catalogItem.phase, seed);
       if (!firstLink) {
         firstLink = csfloatLink ?? p?.links?.steam;
       }
