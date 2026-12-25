@@ -4,6 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
+import {
+  checkPattern,
+  patternChoices,
+  patternSource,
+  withPattern,
+  quickPatterns,
+} from "../src/patterns.js";
+import { getAllCatalogItems } from "../src/catalog.js";
 import type { Env } from "../src/types.js";
 
 test("loadout ownership, autocomplete, prices, partial data and cascade", async (t) => {
@@ -66,6 +74,12 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
                   id: "ak",
                   baseName: "AK-47 | Redline",
                   wears: ["Minimal Wear", "Field-Tested"],
+                  stattrak: true,
+                },
+                {
+                  id: "ch",
+                  baseName: "AK-47 | Case Hardened",
+                  wears: ["Factory New", "Field-Tested"],
                   stattrak: true,
                 },
               ]
@@ -150,6 +164,15 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   );
   assert.match((await run("1", "delete", { confirm: false })).content, /Chưa/);
   globalThis.fetch = async (url, init) => {
+    if (String(url) === patternSource)
+      return Response.json({
+        "case hardened": {
+          "ak-47": [
+            { name: "gem_blue", ordered: true, pattern: [661, 670] },
+            { name: "gem_gold", ordered: false, pattern: [784, 219] },
+          ],
+        },
+      });
     if (String(url).includes("er-api"))
       return Response.json({ rates: { VND: 26000, CNY: 7 } });
     const { items } = JSON.parse(String(init?.body));
@@ -210,6 +233,49 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.equal(report.embeds[0].thumbnail?.url, "https://example.com/Emerald");
   assert.match(report.content, /\$53\.00/);
   assert.match(report.content, /¥77\.00.*thiếu giá 2/);
+  const entries = await getAllCatalogItems(env);
+  const [blue] = await quickPatterns(entries, "ak blue gem ft", 1);
+  assert.equal(blue.item.id, "ch");
+  assert.equal(
+    (await quickPatterns(entries, "ak ch 661 ft", 1))[0].pattern,
+    "661",
+  );
+  assert.equal((await quickPatterns(entries, "ak redline #661", 1)).length, 0);
+  assert.equal((await patternChoices(blue.item, "blue"))[0].value, "661");
+  assert.match((await checkPattern(blue.item, "Blue Gem")).text!, /#661, #670/);
+  assert.doesNotMatch((await checkPattern(blue.item, "784")).text!, /Hạng/);
+  assert.ok((await checkPattern(blue.item, "1001")).error);
+  assert.ok((await checkPattern(blue.item, "123")).error);
+  const market = withPattern(
+    { description: "price", url: "https://csfloat.com/search?paint_index=44" },
+    await checkPattern(blue.item, "661"),
+  );
+  assert.match(market.url!, /paint_index=44&paint_seed=661/);
+  assert.match(market.description, /Blue Gem • Hạng 1\/2/);
+  assert.match(
+    (await run("3", "add", { query: "ak blue gem ft" })).content,
+    /Chọn 1 seed/,
+  );
+  assert.match(
+    (await run("3", "add", { query: "ak ch ft", pattern: "999" })).content,
+    /chưa có/,
+  );
+  const selected = await choice("ak ch ft #661");
+  assert.match((await run("3", "add", { query: selected })).content, /Đã thêm/);
+  assert.match(
+    (await run("3", "add", { query: "ak ch ft", pattern: "661" })).content,
+    /đã có/,
+  );
+  assert.match(
+    (await run("3", "add", { query: "ak ch ft", pattern: "670" })).content,
+    /Đã thêm/,
+  );
+  const rare = await run("3", "public", { user: "3" });
+  assert.ok("embeds" in rare && rare.embeds.length === 2);
+  assert.match(rare.embeds[0].title, /#661/);
+  assert.match(rare.embeds[1].description!, /Blue Gem • Hạng 2\/2/);
+  assert.match(rare.embeds[1].description!, /chưa tính chênh lệch/);
+  assert.match(rare.content, /\$2\.00/);
   const custom = (
     id: string,
     fields: Record<string, unknown>,

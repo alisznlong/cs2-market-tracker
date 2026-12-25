@@ -2,8 +2,16 @@ import {
   buildMarketHashName,
   getAllCatalogItems,
   getItemsByType,
-  searchCatalogQuick,
 } from "./catalog.js";
+import {
+  checkPattern,
+  quickPatterns,
+  patternChoices,
+  patternData,
+  describeSeed,
+  patternLink,
+  priceNote,
+} from "./patterns.js";
 import {
   buildCsfloatLink,
   fetchExchangeRates,
@@ -29,6 +37,8 @@ interface Row {
   id: number;
   market_name: string;
   phase: string;
+  seed?: number;
+  patternName?: string;
   image: string | null;
 }
 const LIMIT = 100;
@@ -58,8 +68,15 @@ export function loadoutMessages(payload: {
   }
   return messages;
 }
-const label = (r: Pick<Row, "market_name" | "phase">) =>
-  r.market_name + (r.phase ? " — " + r.phase : "");
+const label = (r: Pick<Row, "market_name" | "phase" | "seed">) =>
+  r.market_name +
+  (r.phase ? " — " + r.phase : "") +
+  (r.seed === undefined ? "" : ` • #${r.seed}`);
+
+// Preserve existing unique keys. Decode the seed before any catalog or pricing call.
+function variantKey(phase: string, seed?: number) {
+  return seed === undefined ? phase : phase + "|seed:" + seed;
+}
 const clean = (s: string) =>
   s.replace(/[\r\n\t]/g, " ").replace(/([*_~`|<>\\[\]])/g, "\\$1");
 const msg = (content: string) => ({ content, allowed_mentions: { parse: [] } });
@@ -114,11 +131,18 @@ async function rows(env: Env, owner: string) {
     )
       .bind(owner)
       .all<Row>()
-  ).results;
+  ).results.map((row) => {
+    const [phase, seed] = row.phase.split("|seed:");
+    return {
+      ...row,
+      phase,
+      seed: seed === undefined ? undefined : Number(seed),
+    };
+  });
 }
 
 export async function loadoutChoices(i: Interaction, env: Env) {
-  const { owner, focus, custom, denied } = input(i, env);
+  const { owner, focus, custom, denied, val } = input(i, env);
   if (denied || !owner || !focus) return [];
   const q = String(focus.value ?? "")
     .trim()
@@ -131,21 +155,28 @@ export async function loadoutChoices(i: Interaction, env: Env) {
       .all<{ name: string }>();
     return found.results.map(({ name }) => ({ name, value: name }));
   }
+  if (focus.name === "pattern") {
+    const resolved = await resolveItem(env, val("query"));
+    return patternChoices(resolved?.item, q);
+  }
   if (focus.name === "query") {
     if (!q) return [];
-    const matches = searchCatalogQuick(await getAllCatalogItems(env), q, 25);
+    const matches = await quickPatterns(await getAllCatalogItems(env), q, 25);
     // Offer one concrete market name, never the all-wears aggregate.
     return matches
-      .flatMap(({ item, type, wear, variant }) => {
+      .flatMap(({ item, type, wear, variant, pattern }) => {
         const v = variant === "ALL" ? "Normal" : variant;
         const t = ITEM_TYPES.findIndex((x) => x.value === type);
         const wears = wear ? [wear] : item.wears.length ? item.wears : [""];
         return wears.map((w) => ({
           name: (
             buildMarketHashName(item, w, v) +
-            (item.phase ? " — " + item.phase : "")
+            (item.phase ? " — " + item.phase : "") +
+            (pattern ? " • " + pattern : "")
           ).slice(0, 100),
-          value: JSON.stringify([t, item.id, w, v]),
+          value: JSON.stringify(
+            pattern ? [t, item.id, w, v, pattern] : [t, item.id, w, v],
+          ),
         }));
       })
       .filter((c) => c.value.length <= 100)
@@ -168,12 +199,15 @@ export async function loadoutChoices(i: Interaction, env: Env) {
 async function resolveItem(env: Env, value: unknown) {
   if (typeof value !== "string") return;
   if (!value.trim().startsWith("[")) {
-    const best = searchCatalogQuick(await getAllCatalogItems(env), value, 1)[0];
+    const best = (
+      await quickPatterns(await getAllCatalogItems(env), value, 1)
+    )[0];
     if (!best) return;
     const { item, wear, variant } = best;
     return {
       item,
       type: best.type,
+      pattern: best.pattern,
       market_name: buildMarketHashName(
         item,
         wear,
@@ -189,8 +223,9 @@ async function resolveItem(env: Env, value: unknown) {
   } catch {
     return;
   }
-  if (!Array.isArray(pick) || pick.length !== 4) return;
-  const [index, id, wear, variant] = pick;
+  if (!Array.isArray(pick) || ![4, 5].includes(pick.length)) return;
+  const [index, id, wear, variant, pattern = ""] = pick;
+  if (typeof pattern !== "string") return;
   if (!Number.isInteger(index) || !ITEM_TYPES[index]) return;
   const item = (await getItemsByType(env, ITEM_TYPES[index].value)).find(
     (c) => c.id === id,
@@ -208,6 +243,7 @@ async function resolveItem(env: Env, value: unknown) {
   return {
     item,
     type: ITEM_TYPES[index].value,
+    pattern,
     market_name: buildMarketHashName(item, wear, variant),
     phase: item.phase ?? "",
     image: item.image ?? null,
@@ -341,13 +377,15 @@ function itemEmbed(
   const description = [
     inspect && `### [**Inspect trực tiếp trên skincraft.gg**](${inspect})`,
     item && formatItemMeta(item),
+    row.seed !== undefined &&
+      [row.patternName, priceNote].filter(Boolean).join("\n"),
     priceLine,
   ]
     .filter(Boolean)
     .join("\n\n");
   return {
     title: label(row).slice(0, 256),
-    url: buildCsfloatLink(link, item?.paintIndex),
+    url: patternLink(buildCsfloatLink(link, item?.paintIndex), row.seed),
     description: description || undefined,
     thumbnail: thumbnail(row.image || quote?.icon_url),
     color: item?.rarityColor ? hexToDiscordColor(item.rarityColor) : 0x5865f2,
@@ -365,18 +403,26 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
   const { count } = paginate(items, page);
   if (page > count) return msg("Loadout chỉ có " + count + " trang.");
   // A merged legacy inventory may exceed the per-loadout limit.
-  const quotes: (Price | undefined)[] = [];
+  // Seeds share the same base quote, even when the batch API deduplicates names.
+  const priceKey = (r: Row) => JSON.stringify([r.market_name, r.phase]);
+  const unique = [...new Map(items.map((r) => [priceKey(r), r])).values()];
+  const byKey = new Map<string, Price | undefined>();
   const rates = fetchExchangeRates();
+  const patterns = items.some((r) => r.seed !== undefined)
+    ? patternData()
+    : undefined;
   const catalog = catalogDetails(env, items).catch(
     () => new Map<number, Details>(),
   );
-  for (let offset = 0; offset < items.length; offset += LIMIT) {
-    const batch = items.slice(offset, offset + LIMIT);
+  for (let offset = 0; offset < unique.length; offset += LIMIT) {
+    const batch = unique.slice(offset, offset + LIMIT);
     const result = await prices(batch);
-    for (let n = 0; n < batch.length; n++) quotes.push(result[n]);
+    batch.forEach((r, n) => byKey.set(priceKey(r), result[n]));
   }
+  const quotes = items.map((r) => byKey.get(priceKey(r)));
   const fx = await rates;
   const details = await catalog;
+  const data = await patterns;
   let usd = 0,
     cny = 0,
     missingCs = 0,
@@ -384,6 +430,8 @@ async function view(env: Env, owner: string, page: number, full: boolean) {
   const money = (v: number | null, symbol: string) =>
     v === null ? "N/A" : symbol + v.toFixed(2);
   const embeds = items.map((r, n) => {
+    if (r.seed !== undefined)
+      r.patternName = describeSeed(data, details.get(r.id)?.item, r.seed);
     const cs = ask(quotes[n]?.csfloat, r.phase);
     const buff = ask(quotes[n]?.buff, r.phase, fx.usdToCny);
     if (cs === null) missingCs++;
@@ -492,10 +540,25 @@ export async function runLoadout(i: Interaction, env: Env) {
     );
   }
   if (action !== "add" && action !== "edit") return msg("Lệnh không hợp lệ.");
-  const replacement = await resolveItem(env, val("query"));
-  if (!replacement)
+  const resolved = await resolveItem(env, val("query"));
+  if (!resolved)
     return msg("Không tìm thấy vật phẩm. Thử `m9 emerald fn` hoặc chọn gợi ý.");
-  const { market_name, phase, image } = replacement;
+  const pattern = await checkPattern(
+    resolved.item,
+    String(val("pattern") || resolved.pattern),
+    true,
+  );
+  if (pattern.error) return msg(pattern.error);
+  const replacement = {
+    ...resolved,
+    seed: pattern.seed,
+    patternName:
+      pattern.seed === undefined
+        ? undefined
+        : describeSeed(await patternData(), resolved.item, pattern.seed),
+  };
+  const { market_name, image } = replacement;
+  const phase = variantKey(replacement.phase, replacement.seed);
   const add = action === "add";
   const result = add
     ? (
@@ -525,7 +588,13 @@ export async function runLoadout(i: Interaction, env: Env) {
     const current = await rows(env, owner);
     if (!add && !current.some((r) => String(r.id) === item))
       return msg("Không tìm thấy vật phẩm.");
-    if (current.some((r) => r.market_name === market_name && r.phase === phase))
+    if (
+      current.some(
+        (r) =>
+          r.market_name === market_name &&
+          variantKey(r.phase, r.seed) === phase,
+      )
+    )
       return msg("Vật phẩm đã có trong loadout: " + clean(label(replacement)));
     return msg("Loadout không tồn tại hoặc đã đủ " + LIMIT + " vật phẩm.");
   }

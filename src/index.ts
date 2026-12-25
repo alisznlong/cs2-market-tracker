@@ -10,8 +10,8 @@ import {
   getAllCatalogItems,
   getCatalogMeta,
   getItemsByType,
-  searchCatalogQuick,
 } from "./catalog.js";
+import { checkPattern, patternChoices, quickPatterns, withPattern } from "./patterns.js";
 import { GUIDES } from "./guides.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
@@ -28,7 +28,6 @@ import {
 import {
   ITEM_TYPES,
   WEAR_FLOAT_RANGES,
-  type CatalogItem,
   type Env,
 } from "./types.js";
 
@@ -117,6 +116,9 @@ async function handleAutocomplete(
         (i) => i.id,
       );
     }
+  } else if (focused.name === "pattern" && selectedType && selectedSkin) {
+    const items = await getItemsByType(env, selectedType);
+    choices = await patternChoices(findCatalogItem(items, selectedWeapon, selectedSkin), query);
   } else if (focused.name === "wear") {
     if (selectedType && selectedSkin) {
       const items = await getItemsByType(env, selectedType);
@@ -186,8 +188,16 @@ async function handleMarketGetAutocomplete(
     });
   }
 
+  const focus = interaction.data?.options?.find(o => o.focused);
+  if (focus?.name === "pattern") {
+    const match = await resolveMarketQuery(env, query);
+    return jsonResponse({
+      type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
+      data: { choices: await patternChoices(match?.item, String(focus.value ?? "")) },
+    });
+  }
   const entries = await getAllCatalogItems(env);
-  const matches = searchCatalogQuick(entries, query, 25);
+  const matches = await quickPatterns(entries, query, 25);
 
   const choices = matches.map((m) => {
     let displayName: string;
@@ -204,17 +214,25 @@ async function handleMarketGetAutocomplete(
         ? `${marketHashName} — ${m.item.phase}`
         : marketHashName;
     }
-    const value = `__pick__:${m.type}|${m.item.id}|${m.wear ?? ""}|${m.variant}`;
+    const value = `__pick__:${m.type}|${m.item.id}|${m.wear ?? ""}|${m.variant}` + (m.pattern ? "|"+m.pattern : "");
     return {
-      name: displayName.slice(0, 100),
-      value: value.slice(0, 100),
+      name: (displayName + (m.pattern ? " • "+m.pattern : "")).slice(0, 100),
+      value,
     };
-  });
+  }).filter(c => c.value.length <= 100);
 
   return jsonResponse({
     type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
     data: { choices },
   });
+}
+
+async function resolveMarketQuery(env: Env, query: string) {
+  if (!query.startsWith("__pick__:"))
+    return (await quickPatterns(await getAllCatalogItems(env),query,1))[0];
+  const [type,id,wear,variant,pattern=""] = query.slice("__pick__:".length).split("|");
+  const item = (await getItemsByType(env,type)).find(i=>i.id===id);
+  if (item) return {item,type,wear,variant:variant || "Normal",pattern};
 }
 
 async function handleMarketGetCommand(
@@ -224,38 +242,17 @@ async function handleMarketGetCommand(
   const query = getOptionValue(interaction.data?.options, "query");
 
   try {
-    let item: CatalogItem | undefined;
-    let itemType: string | undefined;
-    let wear: string | undefined;
-    let variant: string = "Normal";
-
-    if (query.startsWith("__pick__:")) {
-      const [typeValue, itemId, pickedWear, pickedVariant] = query
-        .slice("__pick__:".length)
-        .split("|");
-      const items = await getItemsByType(env, typeValue);
-      item = items.find((i) => i.id === itemId);
-      itemType = typeValue;
-      wear = pickedWear || undefined;
-      variant = pickedVariant || "Normal";
-    } else {
-      const entries = await getAllCatalogItems(env);
-      const best = searchCatalogQuick(entries, query, 1)[0];
-      if (best) {
-        item = best.item;
-        itemType = best.type;
-        wear = best.wear;
-        variant = best.variant;
-      }
-    }
-
-    if (!item) {
+    const match = await resolveMarketQuery(env, query);
+    if (!match) {
       await editOriginalResponse(env, interaction.token, {
         content: `Không tìm thấy item nào khớp với **"${query}"**. Hãy thử gõ rõ hơn (vd: \`gut knife crimson web ft\`, \`butterfly lore fn\`).`,
       });
       return;
     }
 
+    const {item, type:itemType, wear, variant} = match;
+    const pattern = await checkPattern(item, getOptionValue(interaction.data?.options, "pattern") || match.pattern);
+    if (pattern.error) return editOriginalResponse(env, interaction.token, {content:pattern.error});
     if (!wear && item.wears.length > 0) {
       const variants =
         variant === "ALL"
@@ -275,7 +272,7 @@ async function handleMarketGetCommand(
       );
 
       const summary = await fetchAllVariantsSummary(queries, item.phase);
-      const embed = buildAllVariantsEmbed(item, summary, itemType);
+      const embed = withPattern(buildAllVariantsEmbed(item, summary, itemType), pattern);
 
       await editOriginalResponse(env, interaction.token, {
         embeds: [embed],
@@ -285,7 +282,7 @@ async function handleMarketGetCommand(
 
     const marketHashName = buildMarketHashName(item, wear, variant);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = buildPriceEmbed(marketHashName, item, summary, itemType);
+    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, itemType), pattern);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
@@ -310,6 +307,8 @@ async function handleBerryHelpCommand(
     "Gõ tên món đồ + độ mòn, chọn gợi ý hoặc bấm `Enter` luôn:",
     "• `/market-get a1 printstream mw` • `/market-get gut crimson web ft`",
     "• `/market-get m9 doppler p2 fn` • `/market-get btf lore st ft`",
+    "• **Pattern:** `/market-get ak ch ft #661` hoặc `/market-get kara blue gem fn`. Gõ `ch` thay cho Case Hardened.",
+    "• Chọn ô `pattern` trong `/market`, `/market-get` hoặc `/loadout add` để xem seed đặc biệt. Giá skin chưa tính chênh lệch theo seed.",
     "**Mẹo gõ tắt:**",
     "• **Wear:** `fn`, `mw`, `ft`, `ww`, `bs` | **Variant:** `st`, `sv`",
     "• **Phase:** `p1`, `p2`, `p3`, `p4`, `bp`, `ruby`, `sapphire`, `emerald`",
@@ -593,9 +592,11 @@ async function handleMarketCommand(
       return;
     }
 
+    const pattern = await checkPattern(item, getOptionValue(options, "pattern"));
+    if (pattern.error) return editOriginalResponse(env, interaction.token, {content:pattern.error});
     const marketHashName = buildMarketHashName(item, wearValue, variantValue);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = buildPriceEmbed(marketHashName, item, summary, typeValue);
+    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, typeValue), pattern);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],

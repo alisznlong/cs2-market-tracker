@@ -1,3 +1,11 @@
+const patternOption = {
+  name: "pattern",
+  type: 3,
+  description: "Chọn pattern đặc biệt hoặc nhập seed (vd: 661, Blue Gem)",
+  required: false,
+  autocomplete: true,
+};
+
 export const MARKET_COMMAND = {
   name: "market",
   description: "Tra giá skin và item CS2 trên BUFF163 và CSFloat",
@@ -40,6 +48,7 @@ export const MARKET_COMMAND = {
       required: false,
       autocomplete: true,
     },
+    patternOption,
   ],
 } as const;
 
@@ -54,6 +63,7 @@ export const MARKET_GET_COMMAND = {
       required: true,
       autocomplete: true,
     },
+    patternOption,
   ],
 } as const;
 
@@ -152,13 +162,13 @@ export const LOADOUT_COMMAND = {
       type: 1,
       name: "add",
       description: "Thêm vật phẩm và tự tạo loadout công khai nếu chưa có",
-      options: [queryOption],
+      options: [queryOption, patternOption],
     },
     {
       type: 1,
       name: "edit",
       description: "Thay vật phẩm trong loadout",
-      options: [itemOption, queryOption],
+      options: [itemOption, queryOption, patternOption],
     },
     {
       type: 1,
@@ -215,6 +225,7 @@ export const LOADOUT_CUSTOM_SET_COMMAND = {
     },
     { ...itemOption, required: false },
     { ...queryOption, required: false },
+    patternOption,
     { type: 5, name: "confirm", description: "Chọn True khi xóa cả loadout" },
   ],
 };
