@@ -1,4 +1,5 @@
 import type { CatalogItem } from "./types.js";
+import { patternLink } from "./patterns.js";
 
 const OPENSKIN_API_BASE = "https://api.openskin.dev";
 
@@ -475,15 +476,16 @@ export function buildPriceEmbed(
   catalogItem: CatalogItem,
   summary: MarketSummary,
   itemType?: string,
+  seed?: number,
 ) {
   const data = summary.prices;
   const { rates } = summary;
   const color = hexToDiscordColor(catalogItem.rarityColor);
   const thumbnailUrl = catalogItem.image || data?.icon_url;
-  const csfloatLink = buildCsfloatLink(
+  const csfloatLink = patternLink(buildCsfloatLink(
     data?.links?.csfloat,
     catalogItem.paintIndex,
-  );
+  ), seed);
   const skincraftUrl = getSkincraftUrl(
     catalogItem.baseName,
     itemType,
@@ -503,6 +505,7 @@ export function buildPriceEmbed(
 
     return {
       title: marketHashName,
+      url: csfloatLink,
       description: missingDesc,
       color,
       thumbnail: thumbnailUrl ? { url: thumbnailUrl } : undefined,
@@ -544,7 +547,7 @@ export function buildPriceEmbed(
       buffEntry,
       summary.buffAvg7d,
       rates,
-      data.links?.buff,
+      patternLink(data.links?.buff, seed),
       catalogItem.phase,
     ),
   );
@@ -629,6 +632,7 @@ export function buildAllVariantsEmbed(
   catalogItem: CatalogItem,
   summary: AllVariantsSummary,
   itemType?: string,
+  seed?: number,
 ) {
   const { rows, rates } = summary;
   const color = hexToDiscordColor(catalogItem.rarityColor);
@@ -676,11 +680,11 @@ export function buildAllVariantsEmbed(
         ? (row.buffPhase ?? undefined)
         : p?.prices?.buff;
 
-      const csfloatLink = buildCsfloatLink(
+      const csfloatLink = patternLink(buildCsfloatLink(
         p?.links?.csfloat,
         catalogItem.paintIndex,
-      );
-      const buffLink = p?.links?.buff;
+      ), seed);
+      const buffLink = patternLink(p?.links?.buff, seed);
       if (!firstLink) {
         firstLink = csfloatLink ?? p?.links?.steam;
       }
@@ -698,11 +702,16 @@ export function buildAllVariantsEmbed(
       return `**${wearShort}** • ${csLabel}: ${fmtUsdWithVnd(csAsk, rates)} | ${buffLabel}: ${fmtCnyWithVnd(buffCny, rates)}`;
     });
 
-    fields.push({
-      name: variant,
-      value: lines.join("\n").slice(0, 1024),
-      inline: false,
-    });
+    // Keep Discord's 1024-character field limit from cutting through a link.
+    let value = "";
+    for (const line of lines) {
+      if (value && value.length + 1 + line.length > 1024) {
+        fields.push({name: variant, value, inline: false});
+        value = "";
+      }
+      value = value ? value + "\n" + line : line;
+    }
+    if (value) fields.push({name: variant, value, inline: false});
   }
 
   return {

@@ -272,7 +272,7 @@ async function handleMarketGetCommand(
       );
 
       const summary = await fetchAllVariantsSummary(queries, item.phase);
-      const embed = withPattern(buildAllVariantsEmbed(item, summary, itemType), pattern);
+      const embed = withPattern(buildAllVariantsEmbed(item, summary, itemType, pattern.seed), pattern);
 
       await editOriginalResponse(env, interaction.token, {
         embeds: [embed],
@@ -282,7 +282,7 @@ async function handleMarketGetCommand(
 
     const marketHashName = buildMarketHashName(item, wear, variant);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, itemType), pattern);
+    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, itemType, pattern.seed), pattern);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
@@ -308,7 +308,7 @@ async function handleBerryHelpCommand(
     "• `/market-get a1 printstream mw` • `/market-get gut crimson web ft`",
     "• `/market-get m9 doppler p2 fn` • `/market-get btf lore st ft`",
     "• **Pattern:** `/market-get ak ch ft #661` hoặc `/market-get kara blue gem fn`. Gõ `ch` thay cho Case Hardened.",
-    "• Chọn ô `pattern` trong `/market`, `/market-get` hoặc `/loadout add` để xem seed đặc biệt. Giá skin chưa tính chênh lệch theo seed.",
+    "• Chọn ô `pattern` trong `/market`, `/market-get` hoặc `/loadout add` để xem seed đặc biệt.",
     "**Mẹo gõ tắt:**",
     "• **Wear:** `fn`, `mw`, `ft`, `ww`, `bs` | **Variant:** `st`, `sv`",
     "• **Phase:** `p1`, `p2`, `p3`, `p4`, `bp`, `ruby`, `sapphire`, `emerald`",
@@ -596,7 +596,7 @@ async function handleMarketCommand(
     if (pattern.error) return editOriginalResponse(env, interaction.token, {content:pattern.error});
     const marketHashName = buildMarketHashName(item, wearValue, variantValue);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, typeValue), pattern);
+    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, typeValue, pattern.seed), pattern);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],

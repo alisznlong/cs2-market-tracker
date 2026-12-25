@@ -10,7 +10,6 @@ import {
   patternData,
   describeSeed,
   patternLink,
-  priceNote,
 } from "./patterns.js";
 import {
   buildCsfloatLink,
@@ -253,7 +252,7 @@ async function resolveItem(env: Env, value: unknown) {
 type Ask = { ask?: number; native_currency?: { ask?: number; code?: string } };
 type Market = Ask & { patterns?: (Ask & { pattern: string })[] };
 type Price = {
-  links?: { csfloat?: string };
+  links?: { csfloat?: string; buff?: string };
   item?: string;
   pattern?: string;
   icon_url?: string;
@@ -374,18 +373,32 @@ function itemEmbed(
     quote?.links?.csfloat ??
     "https://csfloat.com/search?sort_by=lowest_price&market_hash_name=" +
       encodeURIComponent(row.market_name);
+  const cs = patternLink(buildCsfloatLink(link, item?.paintIndex), row.seed);
+  const buff = patternLink(quote?.links?.buff, row.seed);
+  if (row.seed !== undefined) {
+    priceLine ??= buff ? "**CSFloat**   •   **Buff163**" : "**CSFloat**";
+    if (cs)
+      priceLine = priceLine.replace(
+        "**CSFloat**",
+        () => `[**CSFloat**](${cs})`,
+      );
+    if (buff)
+      priceLine = priceLine.replace(
+        "**Buff163**",
+        () => `[**Buff163**](${buff})`,
+      );
+  }
   const description = [
     inspect && `### [**Inspect trực tiếp trên skincraft.gg**](${inspect})`,
     item && formatItemMeta(item),
-    row.seed !== undefined &&
-      [row.patternName, priceNote].filter(Boolean).join("\n"),
+    row.patternName,
     priceLine,
   ]
     .filter(Boolean)
     .join("\n\n");
   return {
     title: label(row).slice(0, 256),
-    url: patternLink(buildCsfloatLink(link, item?.paintIndex), row.seed),
+    url: cs,
     description: description || undefined,
     thumbnail: thumbnail(row.image || quote?.icon_url),
     color: item?.rarityColor ? hexToDiscordColor(item.rarityColor) : 0x5865f2,

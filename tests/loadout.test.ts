@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
+import { buildPriceEmbed, buildAllVariantsEmbed } from "../src/openskin.js";
 import {
   checkPattern,
   patternChoices,
@@ -181,6 +182,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
         ...p,
         links: {
           csfloat: "https://csfloat.com/search?def_index=508&paint_index=999",
+          buff: "https://buff.163.com/goods/33882",
         },
         csfloat: {
           ask: 1,
@@ -251,6 +253,47 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     await checkPattern(blue.item, "661"),
   );
   assert.match(market.url!, /paint_index=44&paint_seed=661/);
+  assert.doesNotMatch(market.description, /chưa tính chênh lệch|cs2pattern/);
+  const prices = {
+    item: "AK-47 | Case Hardened (Field-Tested)",
+    prices: {},
+    links: {
+      csfloat:
+        "https://csfloat.com/search?category=1&sort_by=lowest_price&min_float=0.15&max_float=0.38&def_index=7&paint_index=44",
+      buff: "https://buff.163.com/goods/33882#tab=selling&paintseed=999",
+    },
+  };
+  const rates = { usdToCny: 7, usdToVnd: 26000, cnyToVnd: 3700 };
+  const single = buildPriceEmbed(
+    prices.item,
+    blue.item,
+    { prices, rates, csfloatAvg7d: null, buffAvg7d: null },
+    "Rifles",
+    661,
+  );
+  assert.match(single.description, /paint_seed=661/);
+  assert.match(
+    single.description,
+    /goods\/33882#tab=selling&paintseed=661&page_num=1/,
+  );
+  const rows = Array.from({ length: 5 }, () => ({
+    prices,
+    marketHashName: prices.item,
+    wear: "Field-Tested",
+    variant: "Normal",
+    csfloatPhase: null,
+    buffPhase: null,
+  }));
+  const multi = buildAllVariantsEmbed(
+    blue.item,
+    { rates, rows },
+    "Rifles",
+    661,
+  );
+  assert.ok(multi.fields.every((f) => f.value.length <= 1024));
+  const links = multi.fields.map((f) => f.value).join("\n");
+  assert.equal(links.match(/paint_seed=661/g)?.length, 5);
+  assert.equal(links.match(/paintseed=661/g)?.length, 5);
   assert.match(market.description, /Blue Gem • Hạng 1\/2/);
   assert.match(
     (await run("3", "add", { query: "ak blue gem ft" })).content,
@@ -274,7 +317,15 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.ok("embeds" in rare && rare.embeds.length === 2);
   assert.match(rare.embeds[0].title, /#661/);
   assert.match(rare.embeds[1].description!, /Blue Gem • Hạng 2\/2/);
-  assert.match(rare.embeds[1].description!, /chưa tính chênh lệch/);
+  assert.doesNotMatch(
+    rare.embeds[1].description!,
+    /chưa tính chênh lệch|cs2pattern/,
+  );
+  assert.match(rare.embeds[1].description!, /paint_seed=670/);
+  assert.match(
+    rare.embeds[1].description!,
+    /goods\/33882#tab=selling&page_num=1&paintseed=670/,
+  );
   assert.match(rare.content, /\$2\.00/);
   const custom = (
     id: string,

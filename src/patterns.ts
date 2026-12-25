@@ -30,8 +30,6 @@ export async function patternData() {
 
 export const unavailable =
   "Tạm thời không tải được dữ liệu pattern. Thử lại sau nhé.";
-export const priceNote =
-  "Giá tham khảo của skin, chưa tính chênh lệch theo seed.";
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 function groups(data: Dataset, item: CatalogItem) {
   const [weapon, skin] = item.baseName
@@ -129,8 +127,17 @@ export async function checkPattern(
 }
 
 export function patternLink(link: string | undefined, seed?: number) {
-  if (seed === undefined || !link?.startsWith("https://csfloat.com/"))
-    return link;
+  if (seed === undefined || !link) return link;
+  if (link.startsWith("https://buff.163.com/goods/")) {
+    const url = new URL(link);
+    const filters = new URLSearchParams(url.hash.slice(1));
+    filters.set("tab", "selling");
+    filters.set("page_num", "1");
+    filters.set("paintseed", String(seed));
+    url.hash = filters.toString();
+    return url.toString();
+  }
+  if (!link.startsWith("https://csfloat.com/")) return link;
   const url = new URL(link);
   url.searchParams.set("paint_seed", String(seed));
   return url.toString();
@@ -143,8 +150,7 @@ export function withPattern<T extends { description?: string; url?: string }>(
   return {
     ...embed,
     url: patternLink(embed.url, p.seed),
-    description:
-      `**${p.text}**\n${priceNote} [cs2pattern](https://github.com/Helyux/cs2pattern)\n\n${embed.description ?? ""}`.trim(),
+    description: `**${p.text}**\n\n${embed.description ?? ""}`.trim(),
   };
 }
 
