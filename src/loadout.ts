@@ -373,20 +373,26 @@ function itemEmbed(
     quote?.links?.csfloat ??
     "https://csfloat.com/search?sort_by=lowest_price&market_hash_name=" +
       encodeURIComponent(row.market_name);
-  const cs = patternLink(buildCsfloatLink(link, item?.paintIndex), row.seed);
+  const cs = patternLink(
+    buildCsfloatLink(link, item?.paintIndex, row.market_name),
+    row.seed,
+  );
   const buff = patternLink(quote?.links?.buff, row.seed);
   if (row.seed !== undefined) {
+    const suffix = priceLine ? " - Giá base" : "";
     priceLine ??= buff ? "**CSFloat**   •   **Buff163**" : "**CSFloat**";
     if (cs)
       priceLine = priceLine.replace(
         "**CSFloat**",
-        () => `[**CSFloat**](${cs})`,
+        () => `[**CSFloat**](${cs})${suffix}`,
       );
     if (buff)
       priceLine = priceLine.replace(
         "**Buff163**",
-        () => `[**Buff163**](${buff})`,
+        () => `[**Buff163**](${buff})${suffix}`,
       );
+    else if (suffix)
+      priceLine = priceLine.replace("**Buff163**", "**Buff163**" + suffix);
   }
   const description = [
     inspect && `### [**Inspect trực tiếp trên skincraft.gg**](${inspect})`,

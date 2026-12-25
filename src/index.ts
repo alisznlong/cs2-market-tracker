@@ -272,7 +272,7 @@ async function handleMarketGetCommand(
       );
 
       const summary = await fetchAllVariantsSummary(queries, item.phase);
-      const embed = withPattern(buildAllVariantsEmbed(item, summary, itemType, pattern.seed), pattern);
+      const embed = withPattern(buildAllVariantsEmbed(item, summary, itemType, pattern.seed, !!pattern.text), pattern);
 
       await editOriginalResponse(env, interaction.token, {
         embeds: [embed],
@@ -282,7 +282,7 @@ async function handleMarketGetCommand(
 
     const marketHashName = buildMarketHashName(item, wear, variant);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, itemType, pattern.seed), pattern);
+    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, itemType, pattern.seed, !!pattern.text), pattern);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
@@ -596,7 +596,7 @@ async function handleMarketCommand(
     if (pattern.error) return editOriginalResponse(env, interaction.token, {content:pattern.error});
     const marketHashName = buildMarketHashName(item, wearValue, variantValue);
     const summary = await fetchMarketSummary(marketHashName, item.phase);
-    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, typeValue, pattern.seed), pattern);
+    const embed = withPattern(buildPriceEmbed(marketHashName, item, summary, typeValue, pattern.seed, !!pattern.text), pattern);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],

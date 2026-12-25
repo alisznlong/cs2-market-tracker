@@ -218,7 +218,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.equal(report.embeds[0].title, emerald.embeds[0].title);
   assert.equal(
     report.embeds[0].url,
-    "https://csfloat.com/search?def_index=508&paint_index=568",
+    "https://csfloat.com/search?def_index=508&paint_index=568&category=1",
   );
   assert.equal(report.embeds[0].color, 0xeb4b4b);
   assert.ok(
@@ -237,6 +237,10 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.match(report.content, /¥77\.00.*thiếu giá 2/);
   const entries = await getAllCatalogItems(env);
   const [blue] = await quickPatterns(entries, "ak blue gem ft", 1);
+  const [case661] = await quickPatterns(entries, "ak case pattern 661", 1);
+  assert.equal(case661.item.id, "ch");
+  assert.equal(case661.pattern, "661");
+  assert.doesNotMatch(report.embeds[0].description!, /Giá base/);
   assert.equal(blue.item.id, "ch");
   assert.equal(
     (await quickPatterns(entries, "ak ch 661 ft", 1))[0].pattern,
@@ -259,7 +263,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     prices: {},
     links: {
       csfloat:
-        "https://csfloat.com/search?category=1&sort_by=lowest_price&min_float=0.15&max_float=0.38&def_index=7&paint_index=44",
+        "https://csfloat.com/search?category=3&sort_by=lowest_price&min_float=0.15&max_float=0.38&def_index=7&paint_index=44",
       buff: "https://buff.163.com/goods/33882#tab=selling&paintseed=999",
     },
   };
@@ -272,6 +276,40 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     661,
   );
   assert.match(single.description, /paint_seed=661/);
+  assert.match(single.description, /\(USD \/ VND\) - Giá base/);
+  assert.match(single.description, /\(CNY \/ VND\) - Giá base/);
+  assert.match(single.description, /category=1&/);
+  const summary = { prices, rates, csfloatAvg7d: null, buffAvg7d: null };
+  for (const [prefix, category] of [
+    ["", "1"],
+    ["StatTrak™ ", "2"],
+    ["Souvenir ", "3"],
+    ["★ StatTrak™ ", "2"],
+  ]) {
+    const embed = buildPriceEmbed(
+      prefix + prices.item,
+      blue.item,
+      summary,
+      "Rifles",
+      661,
+    );
+    const params = new URL(embed.url!).searchParams;
+    assert.equal(params.get("category"), category);
+    assert.equal(params.get("paint_seed"), "661");
+    assert.equal(params.get("min_float"), "0.15");
+  }
+  for (const phase of ["Ruby", "Emerald", undefined]) {
+    assert.doesNotMatch(
+      buildPriceEmbed(prices.item, { ...blue.item, phase }, summary)
+        .description,
+      /Giá base/,
+    );
+  }
+  assert.match(
+    buildPriceEmbed(prices.item, blue.item, summary, "Rifles", undefined, true)
+      .description,
+    /Giá base/,
+  );
   assert.match(
     single.description,
     /goods\/33882#tab=selling&paintseed=661&page_num=1/,
@@ -294,6 +332,9 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   const links = multi.fields.map((f) => f.value).join("\n");
   assert.equal(links.match(/paint_seed=661/g)?.length, 5);
   assert.equal(links.match(/paintseed=661/g)?.length, 5);
+  assert.equal(links.match(/category=1&/g)?.length, 5);
+  assert.equal(links.match(/Giá base/g)?.length, 10);
+  assert.equal(new URL(multi.url!).searchParams.get("category"), "1");
   assert.match(market.description, /Blue Gem • Hạng 1\/2/);
   assert.match(
     (await run("3", "add", { query: "ak blue gem ft" })).content,
@@ -322,6 +363,8 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     /chưa tính chênh lệch|cs2pattern/,
   );
   assert.match(rare.embeds[1].description!, /paint_seed=670/);
+  assert.equal(rare.embeds[1].description!.match(/Giá base/g)?.length, 2);
+  assert.equal(new URL(rare.embeds[1].url!).searchParams.get("category"), "1");
   assert.match(
     rare.embeds[1].description!,
     /goods\/33882#tab=selling&page_num=1&paintseed=670/,

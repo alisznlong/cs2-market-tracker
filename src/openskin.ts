@@ -310,13 +310,14 @@ function formatCsfloatSection(
   rates: ExchangeRates,
   link: string | undefined,
   phase?: string,
+  basePrice = false,
 ): string {
   const ask = entry?.ask ?? entry?.median;
   const header = link ? `[**CSFloat**](${link})` : "**CSFloat**";
   const sub = phase ? ` (${phase} • USD / VND)` : " (USD / VND)";
 
   return [
-    `${header}${sub}`,
+    `${header}${sub}${basePrice ? " - Giá base" : ""}`,
     `• Thấp nhất: ${fmtUsdWithVnd(ask, rates)}`,
     `• Trung bình 7 ngày: ${fmtUsdWithVnd(avg7d, rates)}`,
   ].join("\n");
@@ -328,6 +329,7 @@ function formatBuffSection(
   rates: ExchangeRates,
   link: string | undefined,
   phase?: string,
+  basePrice = false,
 ): string {
   const nativeAsk = entry?.native_currency?.ask;
   const askUsd = entry?.ask ?? entry?.median;
@@ -340,7 +342,7 @@ function formatBuffSection(
   const sub = phase ? ` (${phase} • CNY / VND)` : " (CNY / VND)";
 
   return [
-    `${header}${sub}`,
+    `${header}${sub}${basePrice ? " - Giá base" : ""}`,
     `• Thấp nhất: ${fmtCnyWithVnd(askCny, rates)}`,
     `• Trung bình 7 ngày: ${fmtCnyWithVnd(avg7dCny, rates)}`,
   ].join("\n");
@@ -349,8 +351,20 @@ function formatBuffSection(
 export function buildCsfloatLink(
   baseLink: string | undefined,
   paintIndex?: string,
+  marketName?: string,
 ): string | undefined {
   if (!baseLink) return undefined;
+  // OpenSkin can return the Souvenir filter even for Normal and StatTrak.
+  if (marketName && baseLink.startsWith("https://csfloat.com/")) {
+    const url = new URL(baseLink);
+    if (url.searchParams.has("category") || /\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred)\)$/.test(marketName)) {
+      const name = marketName.replace(/^★ /, "");
+      const category = name.startsWith("StatTrak™ ") ? "2" : name.startsWith("Souvenir ") ? "3" : "1";
+      url.searchParams.set("category", category);
+    }
+    if (paintIndex) url.searchParams.set("paint_index", paintIndex);
+    return url.toString();
+  }
   if (!paintIndex) return baseLink;
   if (/paint_index=\d+/.test(baseLink)) {
     return baseLink.replace(/paint_index=\d+/, `paint_index=${paintIndex}`);
@@ -477,6 +491,7 @@ export function buildPriceEmbed(
   summary: MarketSummary,
   itemType?: string,
   seed?: number,
+  basePrice = seed !== undefined,
 ) {
   const data = summary.prices;
   const { rates } = summary;
@@ -485,6 +500,7 @@ export function buildPriceEmbed(
   const csfloatLink = patternLink(buildCsfloatLink(
     data?.links?.csfloat,
     catalogItem.paintIndex,
+    marketHashName,
   ), seed);
   const skincraftUrl = getSkincraftUrl(
     catalogItem.baseName,
@@ -540,6 +556,7 @@ export function buildPriceEmbed(
       rates,
       csfloatLink,
       catalogItem.phase,
+      basePrice,
     ),
   );
   sections.push(
@@ -549,6 +566,7 @@ export function buildPriceEmbed(
       rates,
       patternLink(data.links?.buff, seed),
       catalogItem.phase,
+      basePrice,
     ),
   );
 
@@ -633,6 +651,7 @@ export function buildAllVariantsEmbed(
   summary: AllVariantsSummary,
   itemType?: string,
   seed?: number,
+  basePrice = seed !== undefined,
 ) {
   const { rows, rates } = summary;
   const color = hexToDiscordColor(catalogItem.rarityColor);
@@ -683,6 +702,7 @@ export function buildAllVariantsEmbed(
       const csfloatLink = patternLink(buildCsfloatLink(
         p?.links?.csfloat,
         catalogItem.paintIndex,
+        row.marketHashName,
       ), seed);
       const buffLink = patternLink(p?.links?.buff, seed);
       if (!firstLink) {
@@ -699,7 +719,8 @@ export function buildAllVariantsEmbed(
       const csLabel = csfloatLink ? `[CSFloat](${csfloatLink})` : "CSFloat";
       const buffLabel = buffLink ? `[Buff163](${buffLink})` : "Buff163";
 
-      return `**${wearShort}** • ${csLabel}: ${fmtUsdWithVnd(csAsk, rates)} | ${buffLabel}: ${fmtCnyWithVnd(buffCny, rates)}`;
+      const suffix = basePrice ? " - Giá base" : "";
+      return `**${wearShort}** • ${csLabel}${suffix}: ${fmtUsdWithVnd(csAsk, rates)} | ${buffLabel}${suffix}: ${fmtCnyWithVnd(buffCny, rates)}`;
     });
 
     // Keep Discord's 1024-character field limit from cutting through a link.
