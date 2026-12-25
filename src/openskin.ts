@@ -1,6 +1,5 @@
 import type { CatalogItem } from "./types.js";
 import { patternLink } from "./patterns.js";
-import { buildBuffLink, prepareBuffTags } from "./buff.js";
 
 const OPENSKIN_API_BASE = "https://api.openskin.dev";
 
@@ -232,7 +231,6 @@ export async function fetchMarketSummary(
   if (pricesRes.status === "rejected") {
     throw pricesRes.reason;
   }
-  if (phase) await prepareBuffTags([{link:pricesRes.value?.links?.buff,phase}]);
 
   return {
     prices: pricesRes.value,
@@ -354,7 +352,10 @@ export function buildCsfloatLink(
   baseLink: string | undefined,
   paintIndex?: string,
   marketName?: string,
+  phase?: string,
 ): string | undefined {
+  const knifeFinish = marketName?.startsWith("★ ") && marketName.includes(" | ");
+  if (knifeFinish && !baseLink) baseLink = "https://csfloat.com/search?sort_by=lowest_price";
   if (!baseLink) return undefined;
   // OpenSkin can return the Souvenir filter even for Normal and StatTrak.
   if (marketName && baseLink.startsWith("https://csfloat.com/")) {
@@ -363,6 +364,16 @@ export function buildCsfloatLink(
       const name = marketName.replace(/^★ /, "");
       const category = name.startsWith("StatTrak™ ") ? "2" : name.startsWith("Souvenir ") ? "3" : "1";
       url.searchParams.set("category", category);
+    }
+    // The catalog may use a newer paint kit than CSFloat (Case Hardened:
+    // 1482 vs 44). A Doppler phase, however, needs its specific paint index.
+    if (knifeFinish) {
+      url.searchParams.set("market_hash_name", marketName);
+      if (!phase) {
+        const supplied = url.searchParams.get("paint_index");
+        if (marketName.includes(" | Case Hardened (")) paintIndex = "44";
+        else if (supplied && /^[1-9]\d*$/.test(supplied)) paintIndex = supplied;
+      }
     }
     if (paintIndex) url.searchParams.set("paint_index", paintIndex);
     return url.toString();
@@ -503,6 +514,7 @@ export function buildPriceEmbed(
     data?.links?.csfloat,
     catalogItem.paintIndex,
     marketHashName,
+    catalogItem.phase,
   ), seed);
   const skincraftUrl = getSkincraftUrl(
     catalogItem.baseName,
@@ -566,7 +578,7 @@ export function buildPriceEmbed(
       buffEntry,
       summary.buffAvg7d,
       rates,
-      buildBuffLink(data.links?.buff, catalogItem.phase, seed),
+      patternLink(data.links?.buff, seed),
       catalogItem.phase,
       basePrice,
     ),
@@ -645,7 +657,6 @@ export async function fetchAllVariantsSummary(
     ),
   ]);
 
-  if (phase) await prepareBuffTags(rows.map(r=>({link:r.prices?.links?.buff,phase})));
   return { rows, rates };
 }
 
@@ -706,8 +717,9 @@ export function buildAllVariantsEmbed(
         p?.links?.csfloat,
         catalogItem.paintIndex,
         row.marketHashName,
+        catalogItem.phase,
       ), seed);
-      const buffLink = buildBuffLink(p?.links?.buff, catalogItem.phase, seed);
+      const buffLink = patternLink(p?.links?.buff, seed);
       if (!firstLink) {
         firstLink = csfloatLink ?? p?.links?.steam;
       }

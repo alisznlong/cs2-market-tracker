@@ -4,8 +4,11 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
-import { buildBuffLink, prepareBuffTags } from "../src/buff.js";
-import { buildPriceEmbed, buildAllVariantsEmbed } from "../src/openskin.js";
+import {
+  buildPriceEmbed,
+  buildAllVariantsEmbed,
+  buildCsfloatLink,
+} from "../src/openskin.js";
 import {
   checkPattern,
   patternChoices,
@@ -183,9 +186,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
         ...p,
         links: {
           csfloat: "https://csfloat.com/search?def_index=508&paint_index=999",
-          buff:
-            "https://buff.163.com/goods/" +
-            (p.pattern === "Emerald" ? "43104" : p.pattern ? "43091" : "33882"),
+          buff: "https://buff.163.com/goods/33882",
         },
         csfloat: {
           ask: 1,
@@ -209,13 +210,6 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   const report = await run("2", "public", { user: "1" });
   assert.ok("embeds" in report);
   assert.equal(report.embeds.length, 6);
-  assert.match(
-    report.embeds[0].description!,
-    /43104#tab=selling&tag_ids=447255&page_num=1/,
-  );
-  assert.ok(
-    report.embeds.some((e) => e.description?.includes("tag_ids=446994")),
-  );
   assert.doesNotMatch(report.content, /Giá OpenSkin/);
   assert.ok(
     report.content.startsWith("# Loadout của <@1>\n## 🍕 6 vật phẩm\n"),
@@ -226,9 +220,12 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     ),
   );
   assert.equal(report.embeds[0].title, emerald.embeds[0].title);
+  const emeraldLink = new URL(report.embeds[0].url!).searchParams;
+  assert.equal(emeraldLink.get("paint_index"), "568");
+  assert.equal(emeraldLink.get("category"), "1");
   assert.equal(
-    report.embeds[0].url,
-    "https://csfloat.com/search?def_index=508&paint_index=568&category=1",
+    emeraldLink.get("market_hash_name"),
+    "★ M9 Bayonet | Gamma Doppler (Factory New)",
   );
   assert.equal(report.embeds[0].color, 0xeb4b4b);
   assert.ok(
@@ -278,6 +275,47 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     },
   };
   const rates = { usdToCny: 7, usdToVnd: 26000, cnyToVnd: 3700 };
+  const knifeName = "★ Karambit | Case Hardened (Factory New)";
+  const knife = {
+    ...blue.item,
+    baseName: "★ Karambit | Case Hardened",
+    paintIndex: "1482",
+  };
+  const knifePrices = {
+    ...prices,
+    item: knifeName,
+    links: {
+      csfloat:
+        "https://csfloat.com/search?category=3&def_index=507&paint_index=44&min_float=0&max_float=0.07",
+    },
+  };
+  const knifeEmbed = buildPriceEmbed(
+    knifeName,
+    knife,
+    { prices: knifePrices, rates, csfloatAvg7d: null, buffAvg7d: null },
+    "Knives",
+    269,
+  );
+  const filters = new URL(knifeEmbed.url!).searchParams;
+  assert.equal(filters.get("market_hash_name"), knifeName);
+  assert.equal(filters.get("def_index"), "507");
+  assert.equal(filters.get("paint_index"), "44");
+  assert.equal(filters.get("paint_seed"), "269");
+  assert.equal(filters.get("category"), "1");
+  assert.match(knifeEmbed.description, /paint_index=44/);
+  assert.match(
+    buildCsfloatLink(undefined, "1482", knifeName)!,
+    /paint_index=44/,
+  );
+  assert.match(
+    buildCsfloatLink(
+      knifePrices.links.csfloat,
+      "618",
+      "★ Butterfly Knife | Doppler (Factory New)",
+      "Phase 2",
+    )!,
+    /paint_index=618/,
+  );
   const single = buildPriceEmbed(
     prices.item,
     blue.item,
@@ -332,35 +370,29 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     csfloatPhase: null,
     buffPhase: null,
   }));
-  const rubyItem = { ...blue.item, phase: "Ruby" };
-  const rubyPrices = {
-    ...prices,
-    links: { buff: "https://buff.163.com/goods/43091" },
-  };
-  const ruby = buildPriceEmbed("M9", rubyItem, {
-    ...summary,
-    prices: rubyPrices,
-  });
-  assert.match(ruby.description, /43091#tab=selling&tag_ids=446994&page_num=1/);
-  const variants = buildAllVariantsEmbed(rubyItem, {
-    rates,
-    rows: ["43091", "43803", "43092"].map((id) => ({
-      ...rows[0],
-      prices: {
-        ...prices,
-        links: { buff: "https://buff.163.com/goods/" + id },
-      },
-    })),
-  });
-  const all = variants.fields.map((f) => f.value).join("\n");
-  for (const tag of [446994, 447099, 2772364])
-    assert.ok(all.includes("tag_ids=" + tag));
   const multi = buildAllVariantsEmbed(
     blue.item,
     { rates, rows },
     "Rifles",
     661,
   );
+  const knifeMulti = buildAllVariantsEmbed(
+    knife,
+    {
+      rates,
+      rows: rows.map((r) => ({
+        ...r,
+        marketHashName: knifeName,
+        prices: knifePrices,
+      })),
+    },
+    "Knives",
+    269,
+  );
+  const knifeFields = knifeMulti.fields.map((f) => f.value).join("\n");
+  assert.equal(knifeFields.match(/paint_index=44/g)?.length, 5);
+  assert.equal(knifeFields.match(/paint_seed=269/g)?.length, 5);
+  assert.equal(knifeFields.match(/market_hash_name=/g)?.length, 5);
   assert.ok(multi.fields.every((f) => f.value.length <= 1024));
   const links = multi.fields.map((f) => f.value).join("\n");
   assert.equal(links.match(/paint_seed=661/g)?.length, 5);
@@ -511,45 +543,4 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
       .get()?.n,
     1,
   );
-});
-
-test("BUFF finish filters preserve seed and never guess missing tags", async (t) => {
-  const base = "https://buff.163.com/goods/";
-  assert.equal(
-    buildBuffLink(base + "43011", "Phase 3", 555),
-    base + "43011#tab=selling&tag_ids=447197&page_num=1&paintseed=555",
-  );
-  assert.equal(
-    buildBuffLink(base + "43091", "Black Pearl"),
-    base + "43091#tab=selling&tag_ids=446993&page_num=1",
-  );
-  assert.equal(buildBuffLink(base + "43091", "Emerald"), undefined);
-  assert.equal(buildBuffLink(base + "33882"), base + "33882");
-  const original = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = original;
-  });
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls++;
-    return new Response(
-      '{"category":"unlock_style","id":12345,"name":"Phase2"}',
-    );
-  };
-  const row = { link: base + "99999999", phase: "Phase 2" };
-  await prepareBuffTags([row, row]);
-  await prepareBuffTags([row]);
-  assert.equal(calls, 1);
-  assert.match(buildBuffLink(row.link, row.phase)!, /tag_ids=12345/);
-  assert.equal(buildBuffLink(row.link, "Phase 1"), undefined);
-  globalThis.fetch = async () => {
-    calls++;
-    return new Response(null, { status: 429 });
-  };
-  const missing = { link: base + "99999998", phase: "Emerald" };
-  await prepareBuffTags([missing]);
-  await prepareBuffTags([{ link: base + "99999997", phase: "Ruby" }]);
-  assert.equal(calls, 2);
-  assert.equal(buildBuffLink(missing.link, missing.phase), undefined);
-  assert.match(buildBuffLink(base + "43104", "Emerald")!, /tag_ids=447255/);
 });
