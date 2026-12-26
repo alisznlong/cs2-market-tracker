@@ -47,6 +47,108 @@ export function steamInputs(command: string, actor: string, options: Option[]) {
   return { actor, player, user, notice };
 }
 
+function canManage(env: Env, actor: string, target: string) {
+  return (
+    /^\d+$/.test(actor) &&
+    /^\d+$/.test(target) &&
+    (actor === target ||
+      env.LOADOUT_ADMIN_IDS?.split(",").some((id) => id.trim() === actor))
+  );
+}
+
+export function linkAction(env: Env, actor: string, id: string) {
+  const match = /^steam:(open|save|remove):(\d+):(\d+)(?::(\d{17}))?$/.exec(id);
+  if (
+    !match ||
+    match[2] !== actor ||
+    !canManage(env, actor, match[3]) ||
+    (match[1] === "remove") !== !!match[4]
+  )
+    return;
+  return { action: match[1], target: match[3], expected: match[4] };
+}
+
+export function steamModal(actor: string, target: string) {
+  return {
+    custom_id: `steam:save:${actor}:${target}`,
+    title: "Liên kết Steam",
+    components: [
+      {
+        type: 18,
+        label: "Steam64, vanity, link Steam hoặc Friend Code",
+        component: {
+          type: 4,
+          style: 1,
+          custom_id: "player",
+          required: true,
+          max_length: 200,
+          placeholder: "7656119… hoặc XXXXX-XXXX",
+        },
+      },
+    ],
+  };
+}
+
+export async function steamPanel(
+  env: Env,
+  actor: string,
+  target: string,
+  action = "view",
+  player = "",
+  expected?: string,
+) {
+  const message = (content: string) => ({
+    content,
+    components: [],
+    allowed_mentions: { parse: [] },
+  });
+  if (!canManage(env, actor, target))
+    return message("Chỉ admin mới được quản lý liên kết của người khác.");
+  const db = await bindings(env.DB);
+  let note = "";
+  if (action === "save" || action === "remove") {
+    if (action === "remove" && !expected)
+      return message("Thao tác không hợp lệ.");
+    const result = await steamRequest(
+      env,
+      action === "save" ? "steam-bind" : "steam-unbind",
+      actor,
+      player,
+      target === actor ? "" : target,
+      expected,
+    );
+    if ("content" in result) note = result.content + "\n";
+  }
+  const row = await db
+    .prepare(
+      "SELECT steam64_id,bound_by FROM steam_bindings WHERE discord_id=?",
+    )
+    .bind(target)
+    .first<{ steam64_id: string; bound_by: string }>();
+  const status = row
+    ? `<@${target}> đã liên kết Steam \`${row.steam64_id}\`.`
+    : `<@${target}> chưa liên kết Steam. Mọi người có thể xem hồ sơ sau khi liên kết.`;
+  if (row && actor === target && row.bound_by !== actor)
+    return message(
+      note + status + "\nLiên kết do admin tạo. Hãy nhờ admin gỡ.",
+    );
+  const button = row
+    ? {
+        style: 4,
+        label: "Gỡ liên kết Steam",
+        custom_id: `steam:remove:${actor}:${target}:${row.steam64_id}`,
+      }
+    : {
+        style: 3,
+        label: "Liên kết Steam",
+        custom_id: `steam:open:${actor}:${target}`,
+      };
+  return {
+    ...message(note + status),
+    components: [{ type: 1, components: [{ type: 2, ...button }] }],
+  };
+}
+
 type SteamResult = { content: string } | { steam64Id: string };
 export async function steamRequest(
   env: Env,
@@ -54,6 +156,7 @@ export async function steamRequest(
   actor: string,
   player: string,
   user: string,
+  expected?: string,
 ): Promise<SteamResult> {
   if (!/^\d+$/.test(actor) || (user && !/^\d+$/.test(user)))
     return { content: "Không xác định được tài khoản Discord." };
@@ -69,16 +172,16 @@ export async function steamRequest(
 
   if (command === "steam-unbind") {
     const db = await bindings(env.DB);
-    const removal = user
-      ? db.prepare("DELETE FROM steam_bindings WHERE discord_id=?").bind(target)
-      : db
-          .prepare(
-            "DELETE FROM steam_bindings WHERE discord_id=? AND bound_by=?",
-          )
-          .bind(actor, actor);
+    const removal = db
+      .prepare(
+        "DELETE FROM steam_bindings WHERE discord_id=? AND (?=1 OR bound_by=?) AND (? IS NULL OR steam64_id=?)",
+      )
+      .bind(target, user ? 1 : 0, actor, expected ?? null, expected ?? null);
     const result = await removal.run();
     if (result.meta.changes)
       return { content: `Đã gỡ liên kết Steam của <@${target}>.` };
+    if (expected)
+      return { content: "Liên kết đã thay đổi. Không gỡ tài khoản mới." };
     return {
       content: user
         ? "Người này chưa liên kết Steam."
@@ -104,7 +207,7 @@ export async function steamRequest(
       return {
         content:
           id === actor
-            ? "Bạn chưa liên kết Steam. Dùng `/steam-bind` trước nhé."
+            ? "Bạn chưa liên kết Steam. Dùng `/steam link` trước nhé."
             : "Người này chưa liên kết Steam.",
       };
     return { steam64Id: row.steam64_id };
@@ -133,7 +236,7 @@ export async function steamRequest(
   if (!result.meta.changes)
     return {
       content:
-        "Đã có liên kết Steam. Hãy gỡ liên kết cũ bằng `/steam-unbind` trước khi đổi.",
+        "Đã có liên kết Steam. Hãy gỡ liên kết cũ bằng `/steam link` trước khi đổi.",
     };
   return {
     content: `Đã liên kết <@${target}> với https://steamcommunity.com/profiles/${steam64Id}. Mọi người có thể xem bằng \`/steam user member:@user\`.`,

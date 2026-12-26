@@ -24,7 +24,7 @@ import {
   buildSteamEmbed,
   lookupSteamPlayer,
 } from "./steam.js";
-import { steamInputs, steamRequest } from "./steam-bindings.js";
+import { linkAction, steamModal, steamPanel, steamInputs, steamRequest } from "./steam-bindings.js";
 import {
   ITEM_TYPES,
   WEAR_FLOAT_RANGES,
@@ -46,6 +46,8 @@ interface DiscordInteraction {
   token: string;
   data?: {
     name?: string;
+    custom_id?: string;
+    components?: {component?: {custom_id?:string;value?:string}}[];
     options?: DiscordOption[];
   };
 }
@@ -325,9 +327,9 @@ async function handleBerryHelpCommand(
     "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
     "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
     "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **Faceit** & **Leetify**.",
-    "• `/steam-bind player:<Steam64/vanity/Friend Code>` — Lưu hồ sơ để mọi người tra bằng `/steam user member:@user`. Bot sẽ ping người được chọn.",
-    "• `/steam-me` xem hồ sơ đã lưu. Dùng `/steam-unbind` để gỡ liên kết bạn tự tạo trước khi đổi.",
-    "• **Admin** có thể thêm ô `user` vào `/steam-bind` và `/steam-unbind` để liên kết hoặc gỡ giúp người khác.",
+    "• `/steam link` — Bấm **Liên kết Steam** để nhập tài khoản. Đã tự liên kết thì bấm **Gỡ liên kết Steam** để đổi.",
+    "• `/steam-me` xem hồ sơ của mình. `/steam user member:@user` xem hồ sơ người khác và ping người được chọn.",
+    "• **Admin** dùng `/steam link user:@user` để liên kết hoặc gỡ giúp người khác.",
     "",
     "### 4. Cẩm nang CS2 & Steam — `/guide`",
     "• `/guide cs <mục>`: Mua/bán skin, mua Prime, lấy lại Prime, check legit, Trust Factor, Cooldown, map tập, chế độ chơi, xem demo FACEIT & VAC Live...",
@@ -654,6 +656,30 @@ export default {
     }
 
     const command = interaction.data?.name ?? "";
+    const actor = interaction.member?.user?.id ?? interaction.user?.id ?? "";
+    const branch = interaction.data?.options?.[0];
+    const panel = interaction.type === InteractionType.APPLICATION_COMMAND && command === "steam" && branch?.name === "link";
+    const customId = interaction.data?.custom_id ?? "";
+    if (panel || customId.startsWith("steam:")) {
+      const action = panel
+        ? {action:"view", target:getOptionValue(branch?.options,"user") || actor, expected:undefined}
+        : linkAction(env, actor, customId);
+      const click = interaction.type === InteractionType.MESSAGE_COMPONENT;
+      if (click && action?.action === "open") {
+        return jsonResponse({type:InteractionResponseType.MODAL, data:steamModal(actor,action.target)});
+      }
+      if (!action || !(panel || (click && action.action==="remove") ||
+        (interaction.type===InteractionType.MODAL_SUBMIT && action.action==="save"))) {
+        return jsonResponse({type:4,data:{flags:64,content:"Thao tác không hợp lệ. Hãy mở lại `/steam link`."}});
+      }
+      const player = interaction.data?.components?.find(c=>c.component?.custom_id==="player")?.component?.value ?? "";
+      ctx.waitUntil(steamPanel(env,actor,action.target,action.action,player,action.expected)
+        .catch(()=>({content:"Không thể cập nhật liên kết. Hãy thử lại bằng `/steam link`.",components:[]}))
+        .then(payload=>editOriginalResponse(env,interaction.token,payload)));
+      return jsonResponse(panel
+        ? {type:InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,data:{flags:64}}
+        : {type:InteractionResponseType.DEFERRED_UPDATE_MESSAGE});
+    }
     const isLoadout = ["loadout", "loadout-view", "loadout-custom", "loadout-custom-set"].includes(command);
     if (isLoadout && interaction.type === InteractionType.APPLICATION_COMMAND) {
       ctx.waitUntil(runLoadout(interaction, env).catch(() => {
@@ -706,7 +732,7 @@ export default {
 
     if (
       interaction.type === InteractionType.APPLICATION_COMMAND &&
-      ["steam", "steam-bind", "steam-unbind", "steam-me"].includes(command)
+      ["steam", "steam-me"].includes(command)
     ) {
       const input = steamInputs(command, interaction.member?.user?.id ?? interaction.user?.id ?? "", interaction.data?.options ?? []);
       ctx.waitUntil(handleSteamCommand(interaction, env, input));
@@ -719,7 +745,6 @@ export default {
       }
       return jsonResponse({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
-        data: { flags: command === "steam-bind" || command === "steam-unbind" ? 64 : 0 },
       });
     }
 

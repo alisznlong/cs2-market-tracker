@@ -94,19 +94,13 @@ export const STEAM_COMMAND = {
       description: "Xem hồ sơ Steam và thông báo cho người được chọn",
       options: [{ type: 6, name: "member", description: "Chọn người dùng Discord", required: true }],
     },
+    {
+      type: 1,
+      name: "link",
+      description: "Liên kết hoặc gỡ tài khoản Steam",
+      options: [{ ...steamTarget, required: false }],
+    },
   ],
-} as const;
-
-export const STEAM_BIND_COMMAND = {
-  name: "steam-bind",
-  description: "Liên kết hồ sơ Steam công khai với tài khoản Discord",
-  options: [{ ...steamPlayer, required: true }, steamTarget],
-} as const;
-
-export const STEAM_UNBIND_COMMAND = {
-  name: "steam-unbind",
-  description: "Gỡ liên kết Steam đã tạo",
-  options: [steamTarget],
 } as const;
 
 export const STEAM_ME_COMMAND = {
@@ -272,8 +266,6 @@ export const ALL_COMMANDS = [
   MARKET_COMMAND,
   MARKET_GET_COMMAND,
   STEAM_COMMAND,
-  STEAM_BIND_COMMAND,
-  STEAM_UNBIND_COMMAND,
   STEAM_ME_COMMAND,
   BERRY_HELP_COMMAND,
   CHODOI_COMMAND,

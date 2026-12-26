@@ -6,6 +6,9 @@ import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
 import {
   steamInputs,
+  steamPanel,
+  steamModal,
+  linkAction,
   steamRequest,
   steamSchema,
 } from "../src/steam-bindings.js";
@@ -22,6 +25,7 @@ test("Steam branches expose one input and notify only the selected member", () =
     [
       ["player", 1, [["id", 3, true]]],
       ["user", 1, [["member", 6, true]]],
+      ["link", 1, [["user", 6, false]]],
     ],
   );
   const target = [{ name: "user", options: [{ name: "member", value: "22" }] }];
@@ -166,7 +170,8 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     globalThis.fetch = original;
   });
   globalThis.fetch = async () => Response.json({}, { status: 503 });
-  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 13);
+  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 11);
+  assert.ok(!ALL_COMMANDS.some((c) => /^steam-(un)?bind$/.test(c.name)));
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   await run("1", "add", { query: "nonexistent" });
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
@@ -710,4 +715,31 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
   assert.match((await run("101", "steam-bind", other)).content, /Đã liên kết/);
   assert.deepEqual(await run("101", "steam-me"), { steam64Id: other });
   assert.match((await run("101", "steam-unbind")).content, /Đã gỡ/);
+  const button = (result: Awaited<ReturnType<typeof steamPanel>>) =>
+    result.components[0]?.components[0];
+  const open = button(await steamPanel(env, "1", "1"))!;
+  assert.equal(open.style, 3);
+  assert.equal(linkAction(env, "2", open.custom_id), undefined);
+  assert.equal(linkAction(env, "1", open.custom_id)?.action, "open");
+  const modal = steamModal("1", "1");
+  assert.ok(modal.components[0].label.length <= 45);
+  assert.equal(linkAction(env, "1", modal.custom_id)?.action, "save");
+  const saved = button(await steamPanel(env, "1", "1", "save", "berry"))!;
+  assert.equal(saved.style, 4);
+  assert.equal(linkAction(env, "1", saved.custom_id)?.expected, id);
+  assert.equal(button(await steamPanel(env, "2", "1")), undefined);
+  assert.equal(
+    button(await steamPanel(env, "1", "1", "remove", "", other))?.style,
+    4,
+  );
+  assert.equal(
+    button(await steamPanel(env, "1", "1", "remove", "", id))?.style,
+    3,
+  );
+  assert.equal(button(await steamPanel(env, "101", "1", "save", id))?.style, 4);
+  assert.equal(button(await steamPanel(env, "1", "1")), undefined);
+  assert.equal(
+    button(await steamPanel(env, "202", "1", "remove", "", id))?.style,
+    3,
+  );
 });
