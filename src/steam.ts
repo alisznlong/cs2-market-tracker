@@ -164,7 +164,7 @@ export async function resolveSteam64Id(
   return null;
 }
 
-async function fetchSteamSummary(
+export async function fetchSteamSummary(
   steam64Id: string,
   apiKey: string,
 ): Promise<SteamPlayerSummary | null> {

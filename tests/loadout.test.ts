@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
+import { steamRequest, steamSchema } from "../src/steam-bindings.js";
+import { encodeFriendCode } from "../src/friendcode.js";
 import {
   buildPriceEmbed,
   buildAllVariantsEmbed,
@@ -124,7 +126,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     globalThis.fetch = original;
   });
   globalThis.fetch = async () => Response.json({}, { status: 503 });
-  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 10);
+  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 13);
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   await run("1", "add", { query: "nonexistent" });
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
@@ -585,4 +587,87 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
       .get()?.n,
     1,
   );
+});
+
+test("Steam profiles, self-service, admin permissions and D1 initialization", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  const original = globalThis.fetch;
+  t.after(() => {
+    db.close();
+    globalThis.fetch = original;
+  });
+  const id = "76561198012345678";
+  const other = "76561198012345679";
+  const env = {
+    STEAM_API_KEY: "test",
+    LOADOUT_ADMIN_IDS: "101, 202",
+    DB: {
+      prepare(sql: string) {
+        const stmt = db.prepare(sql);
+        return {
+          run: () => stmt.run(),
+          bind(...args: string[]) {
+            return {
+              first: () => stmt.get(...args),
+              run: () => ({ meta: stmt.run(...args) }),
+            };
+          },
+        };
+      },
+    },
+  } as unknown as Env;
+  const migration = readFileSync("migrations/0003_steam_bindings.sql", "utf8");
+  assert.equal(migration.trim().replaceAll("\r", ""), steamSchema);
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url));
+    if (u.pathname.includes("ResolveVanityURL"))
+      return Response.json({
+        response:
+          u.searchParams.get("vanityurl") === "berry"
+            ? { success: 1, steamid: id }
+            : { success: 42 },
+      });
+    const steamid = u.searchParams.get("steamids");
+    return Response.json({
+      response: {
+        players: steamid === id || steamid === other ? [{ steamid }] : [],
+      },
+    });
+  };
+  const run = (actor: string, command: string, player = "", target = "") =>
+    steamRequest(env, command, actor, player, target);
+  assert.deepEqual(await run("1", "steam", id), { steam64Id: id });
+  assert.deepEqual(
+    await run("1", "steam", "https://steamcommunity.com/id/berry"),
+    { steam64Id: id },
+  );
+  assert.match((await run("1", "steam-me")).content, /chưa liên kết/);
+  db.exec(migration);
+  assert.match(
+    (await run("1", "steam-bind", "76561198000000000")).content,
+    /Chưa xác nhận/,
+  );
+  assert.match((await run("1", "steam-bind", "berry")).content, /Đã liên kết/);
+  assert.match((await run("1", "steam-bind", other)).content, /Đã có/);
+  assert.deepEqual(await run("1", "steam-me"), { steam64Id: id });
+  assert.deepEqual(await run("2", "steam", "", "1"), { steam64Id: id });
+  assert.match((await run("2", "steam", other, "1")).content, /Chọn một/);
+  assert.match((await run("2", "steam-unbind", "", "1")).content, /Chỉ admin/);
+  assert.match((await run("2", "steam-bind", id, "3")).content, /Chỉ admin/);
+  assert.match((await run("1", "steam-unbind")).content, /Đã gỡ/);
+  assert.match((await run("1", "steam-unbind")).content, /chưa tự/);
+  assert.match(
+    (await run("101", "steam-bind", encodeFriendCode(id), "1")).content,
+    /Đã liên kết/,
+  );
+  assert.match((await run("1", "steam-unbind")).content, /chưa tự/);
+  assert.deepEqual(await run("1", "steam-me"), { steam64Id: id });
+  assert.match((await run("202", "steam-unbind", "", "1")).content, /Đã gỡ/);
+  assert.match(
+    (await run("202", "steam-unbind", "", "1")).content,
+    /chưa liên kết/,
+  );
+  assert.match((await run("101", "steam-bind", other)).content, /Đã liên kết/);
+  assert.deepEqual(await run("101", "steam-me"), { steam64Id: other });
+  assert.match((await run("101", "steam-unbind")).content, /Đã gỡ/);
 });

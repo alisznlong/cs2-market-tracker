@@ -67,17 +67,41 @@ export const MARKET_GET_COMMAND = {
   ],
 } as const;
 
+const steamPlayer = {
+  name: "player",
+  description: "Link Steam, Steam64 ID, vanity hoặc Friend Code",
+  type: 3,
+} as const;
+const steamTarget = {
+  name: "user",
+  description: "Chỉ admin dùng khi quản lý liên kết của người khác",
+  type: 6,
+} as const;
+
 export const STEAM_COMMAND = {
   name: "steam",
   description: "Tra cứu nhanh thông tin player CS2",
   options: [
-    {
-      name: "player",
-      description: "Link Steam, Steam64 ID, Custom ID, hoặc Friend Code",
-      type: 3, // STRING
-      required: true,
-    },
+    steamPlayer,
+    { ...steamTarget, description: "Xem Steam đã liên kết của người này" },
   ],
+} as const;
+
+export const STEAM_BIND_COMMAND = {
+  name: "steam-bind",
+  description: "Liên kết hồ sơ Steam công khai với tài khoản Discord",
+  options: [{ ...steamPlayer, required: true }, steamTarget],
+} as const;
+
+export const STEAM_UNBIND_COMMAND = {
+  name: "steam-unbind",
+  description: "Gỡ liên kết Steam đã tạo",
+  options: [steamTarget],
+} as const;
+
+export const STEAM_ME_COMMAND = {
+  name: "steam-me",
+  description: "Xem hồ sơ Steam đã liên kết của mình",
 } as const;
 
 export const BERRY_HELP_COMMAND = {
@@ -238,6 +262,9 @@ export const ALL_COMMANDS = [
   MARKET_COMMAND,
   MARKET_GET_COMMAND,
   STEAM_COMMAND,
+  STEAM_BIND_COMMAND,
+  STEAM_UNBIND_COMMAND,
+  STEAM_ME_COMMAND,
   BERRY_HELP_COMMAND,
   CHODOI_COMMAND,
   GUIDE_COMMAND,

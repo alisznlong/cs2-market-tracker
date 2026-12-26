@@ -23,8 +23,8 @@ import {
 import {
   buildSteamEmbed,
   lookupSteamPlayer,
-  resolveSteam64Id,
 } from "./steam.js";
+import { steamRequest } from "./steam-bindings.js";
 import {
   ITEM_TYPES,
   WEAR_FLOAT_RANGES,
@@ -321,10 +321,13 @@ async function handleBerryHelpCommand(
     "### 2. Tra chi tiết từng bước — `/market`",
     "Chọn lần lượt `type` → `weapon` → `skin` → `wear` → `variant` (nhấn `Tab` để nhảy ô). Hỗ trợ đầy đủ Súng, Dao, Găng tay, Cases, Stickers, Agents, Charms...",
     "",
-    "### 3. Tra cứu player CS2 — `/steam <player>`",
+    "### 3. Tra cứu player CS2 — `/steam`",
     "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
     "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
     "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **Faceit** & **Leetify**.",
+    "• `/steam-bind player:<Steam64/vanity/Friend Code>` — Lưu hồ sơ để mọi người tra bằng `/steam user:@user`.",
+    "• `/steam-me` xem hồ sơ đã lưu. Dùng `/steam-unbind` để gỡ liên kết bạn tự tạo trước khi đổi.",
+    "• **Admin** có thể thêm ô `user` vào `/steam-bind` và `/steam-unbind` để liên kết hoặc gỡ giúp người khác.",
     "",
     "### 4. Cẩm nang CS2 & Steam — `/guide`",
     "• `/guide cs <mục>`: Mua/bán skin, mua Prime, lấy lại Prime, check legit, Trust Factor, Cooldown, map tập, chế độ chơi, xem demo FACEIT & VAC Live...",
@@ -514,30 +517,30 @@ async function handleSteamCommand(
 ): Promise<void> {
   const playerInput = getOptionValue(interaction.data?.options, "player");
 
-  if (!env.STEAM_API_KEY) {
-    await editOriginalResponse(env, interaction.token, {
-      content: "Worker chưa được cấu hình `STEAM_API_KEY`.",
-    });
-    return;
-  }
-
   try {
-    const steam64Id = await resolveSteam64Id(playerInput, env.STEAM_API_KEY);
-    if (!steam64Id) {
+    const request = await steamRequest(
+      env,
+      interaction.data?.name ?? "",
+      interaction.member?.user?.id ?? interaction.user?.id ?? "",
+      playerInput,
+      getOptionValue(interaction.data?.options, "user"),
+    );
+    if ("content" in request) {
       await editOriginalResponse(env, interaction.token, {
-        content: `Không tìm thấy Steam profile cho **"${playerInput}"**. Hãy thử nhập link Steam profile, Steam64 ID hoặc Custom ID chính xác.`,
+        content: request.content,
+        allowed_mentions: { parse: [] },
       });
       return;
     }
 
-    const result = await lookupSteamPlayer(steam64Id, env);
+    const result = await lookupSteamPlayer(request.steam64Id, env);
     const embed = buildSteamEmbed(result);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
     });
-  } catch (err) {
-    console.error("Error handling /steam:", err);
+  } catch {
+    console.error("Steam request failed");
     await editOriginalResponse(env, interaction.token, {
       content:
         "Đã xảy ra lỗi khi tra cứu thông tin player. Vui lòng thử lại sau.",
@@ -704,11 +707,12 @@ export default {
 
     if (
       interaction.type === InteractionType.APPLICATION_COMMAND &&
-      interaction.data?.name === "steam"
+      ["steam", "steam-bind", "steam-unbind", "steam-me"].includes(command)
     ) {
       ctx.waitUntil(handleSteamCommand(interaction, env));
       return jsonResponse({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { flags: command === "steam-bind" || command === "steam-unbind" ? 64 : 0 },
       });
     }
 
