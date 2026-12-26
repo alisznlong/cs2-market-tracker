@@ -16,6 +16,37 @@ async function bindings(db: D1Database) {
   return db;
 }
 
+type Option = { name: string; value?: unknown; options?: Option[] };
+export function steamInputs(command: string, actor: string, options: Option[]) {
+  const branch = command === "steam" ? options[0] : undefined;
+  const args = branch?.options ?? options;
+  const get = (name: string) =>
+    String(args.find((o) => o.name === name)?.value ?? "").trim();
+  // Retain flat payloads while Discord clients refresh their command cache.
+  const player = branch?.options
+    ? branch.name === "player"
+      ? get("id")
+      : ""
+    : get("player");
+  const user = branch?.options
+    ? branch.name === "user"
+      ? get("member")
+      : ""
+    : get("user");
+  const notice =
+    command === "steam" &&
+    !player &&
+    user !== actor &&
+    /^\d+$/.test(actor) &&
+    /^\d+$/.test(user)
+      ? {
+          content: `<@${user}>, <@${actor}> vừa tra hồ sơ Steam của bạn.`,
+          allowed_mentions: { parse: [], users: [user] },
+        }
+      : undefined;
+  return { actor, player, user, notice };
+}
+
 type SteamResult = { content: string } | { steam64Id: string };
 export async function steamRequest(
   env: Env,
@@ -59,7 +90,7 @@ export async function steamRequest(
   if (command === "steam" && Boolean(player) === Boolean(user))
     return {
       content:
-        "Chọn một trong hai ô `player` hoặc `user`. Dùng `/steam-me` để xem hồ sơ của mình.",
+        "Chọn một trong hai lệnh `/steam player` hoặc `/steam user`. Dùng `/steam-me` để xem hồ sơ của mình.",
     };
 
   if (command === "steam-me" || (command === "steam" && user)) {
@@ -105,6 +136,6 @@ export async function steamRequest(
         "Đã có liên kết Steam. Hãy gỡ liên kết cũ bằng `/steam-unbind` trước khi đổi.",
     };
   return {
-    content: `Đã liên kết <@${target}> với https://steamcommunity.com/profiles/${steam64Id}. Mọi người có thể xem bằng \`/steam user:@user\`.`,
+    content: `Đã liên kết <@${target}> với https://steamcommunity.com/profiles/${steam64Id}. Mọi người có thể xem bằng \`/steam user member:@user\`.`,
   };
 }

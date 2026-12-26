@@ -4,8 +4,48 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
-import { steamRequest, steamSchema } from "../src/steam-bindings.js";
+import {
+  steamInputs,
+  steamRequest,
+  steamSchema,
+} from "../src/steam-bindings.js";
 import { encodeFriendCode } from "../src/friendcode.js";
+import { STEAM_COMMAND } from "../src/commands.js";
+
+test("Steam branches expose one input and notify only the selected member", () => {
+  assert.deepEqual(
+    STEAM_COMMAND.options.map((o) => [
+      o.name,
+      o.type,
+      o.options.map((x) => [x.name, x.type, x.required]),
+    ]),
+    [
+      ["player", 1, [["id", 3, true]]],
+      ["user", 1, [["member", 6, true]]],
+    ],
+  );
+  const target = [{ name: "user", options: [{ name: "member", value: "22" }] }];
+  const ping = steamInputs("steam", "11", target);
+  assert.equal(ping.user, "22");
+  assert.equal(ping.player, "");
+  assert.deepEqual(ping.notice?.allowed_mentions, { parse: [], users: ["22"] });
+  assert.match(ping.notice!.content, /<@22>.*<@11>/);
+  assert.equal(steamInputs("steam", "22", target).notice, undefined);
+  const direct = steamInputs("steam", "11", [
+    { name: "player", options: [{ name: "id", value: "berry" }] },
+  ]);
+  assert.equal(direct.player, "berry");
+  assert.equal(direct.notice, undefined);
+  for (const cmd of ["steam-bind", "steam-unbind", "steam-me"])
+    assert.equal(
+      steamInputs(cmd, "11", [{ name: "user", value: "22" }]).notice,
+      undefined,
+    );
+  assert.equal(
+    steamInputs("steam", "11", [{ name: "user", value: "@everyone" }]).notice,
+    undefined,
+  );
+});
 import {
   buildPriceEmbed,
   buildAllVariantsEmbed,

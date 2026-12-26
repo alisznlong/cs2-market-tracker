@@ -82,8 +82,18 @@ export const STEAM_COMMAND = {
   name: "steam",
   description: "Tra cứu nhanh thông tin player CS2",
   options: [
-    steamPlayer,
-    { ...steamTarget, description: "Xem Steam đã liên kết của người này" },
+    {
+      type: 1,
+      name: "player",
+      description: "Tra trực tiếp bằng Steam64, vanity, link Steam hoặc Friend Code",
+      options: [{ ...steamPlayer, name: "id", required: true }],
+    },
+    {
+      type: 1,
+      name: "user",
+      description: "Xem hồ sơ Steam và thông báo cho người được chọn",
+      options: [{ type: 6, name: "member", description: "Chọn người dùng Discord", required: true }],
+    },
   ],
 } as const;
 

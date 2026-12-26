@@ -24,7 +24,7 @@ import {
   buildSteamEmbed,
   lookupSteamPlayer,
 } from "./steam.js";
-import { steamRequest } from "./steam-bindings.js";
+import { steamInputs, steamRequest } from "./steam-bindings.js";
 import {
   ITEM_TYPES,
   WEAR_FLOAT_RANGES,
@@ -321,11 +321,11 @@ async function handleBerryHelpCommand(
     "### 2. Tra chi tiết từng bước — `/market`",
     "Chọn lần lượt `type` → `weapon` → `skin` → `wear` → `variant` (nhấn `Tab` để nhảy ô). Hỗ trợ đầy đủ Súng, Dao, Găng tay, Cases, Stickers, Agents, Charms...",
     "",
-    "### 3. Tra cứu player CS2 — `/steam`",
+    "### 3. Tra cứu player CS2 — `/steam player`",
     "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
     "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
     "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **Faceit** & **Leetify**.",
-    "• `/steam-bind player:<Steam64/vanity/Friend Code>` — Lưu hồ sơ để mọi người tra bằng `/steam user:@user`.",
+    "• `/steam-bind player:<Steam64/vanity/Friend Code>` — Lưu hồ sơ để mọi người tra bằng `/steam user member:@user`. Bot sẽ ping người được chọn.",
     "• `/steam-me` xem hồ sơ đã lưu. Dùng `/steam-unbind` để gỡ liên kết bạn tự tạo trước khi đổi.",
     "• **Admin** có thể thêm ô `user` vào `/steam-bind` và `/steam-unbind` để liên kết hoặc gỡ giúp người khác.",
     "",
@@ -514,20 +514,19 @@ async function handleGuideCommand(
 async function handleSteamCommand(
   interaction: DiscordInteraction,
   env: Env,
+  input: ReturnType<typeof steamInputs>,
 ): Promise<void> {
-  const playerInput = getOptionValue(interaction.data?.options, "player");
-
   try {
     const request = await steamRequest(
       env,
       interaction.data?.name ?? "",
-      interaction.member?.user?.id ?? interaction.user?.id ?? "",
-      playerInput,
-      getOptionValue(interaction.data?.options, "user"),
+      input.actor,
+      input.player,
+      input.user,
     );
     if ("content" in request) {
       await editOriginalResponse(env, interaction.token, {
-        content: request.content,
+        content: input.notice ? input.notice.content + "\n" + request.content : request.content,
         allowed_mentions: { parse: [] },
       });
       return;
@@ -709,7 +708,15 @@ export default {
       interaction.type === InteractionType.APPLICATION_COMMAND &&
       ["steam", "steam-bind", "steam-unbind", "steam-me"].includes(command)
     ) {
-      ctx.waitUntil(handleSteamCommand(interaction, env));
+      const input = steamInputs(command, interaction.member?.user?.id ?? interaction.user?.id ?? "", interaction.data?.options ?? []);
+      ctx.waitUntil(handleSteamCommand(interaction, env, input));
+      // Send the mention on creation. The later embed edit does not ping again.
+      if (input.notice) {
+        return jsonResponse({
+          type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+          data: input.notice,
+        });
+      }
       return jsonResponse({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
         data: { flags: command === "steam-bind" || command === "steam-unbind" ? 64 : 0 },
