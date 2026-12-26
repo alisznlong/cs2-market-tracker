@@ -15,6 +15,8 @@ import {
   patternSource,
   withPattern,
   quickPatterns,
+  marketMatches,
+  marketPattern,
 } from "../src/patterns.js";
 import { getAllCatalogItems } from "../src/catalog.js";
 import type { Env } from "../src/types.js";
@@ -86,6 +88,12 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
                   baseName: "AK-47 | Case Hardened",
                   wears: ["Factory New", "Field-Tested"],
                   stattrak: true,
+                },
+                {
+                  id: "awp",
+                  baseName: "AWP | Dragon Lore",
+                  wears: ["Factory New"],
+                  souvenir: true,
                 },
               ]
             : [],
@@ -244,6 +252,40 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
   assert.match(report.content, /¥77\.00.*thiếu giá 2/);
   const entries = await getAllCatalogItems(env);
   const [blue] = await quickPatterns(entries, "ak blue gem ft", 1);
+  for (const limit of [1, 25]) {
+    const [ak] = await marketMatches(
+      entries,
+      "AK case hardened FT 661 st",
+      limit,
+    );
+    assert.deepEqual(
+      [ak.item.id, ak.wear, ak.pattern, ak.variant],
+      ["ch", "Field-Tested", "661", "StatTrak™"],
+    );
+    assert.match((await marketPattern(ak.item, ak.pattern)).text!, /Blue Gem/);
+    const [awp] = await marketMatches(entries, "AWP dragon lore FN sv", limit);
+    assert.deepEqual(
+      [awp.item.id, awp.wear, awp.pattern, awp.variant],
+      ["awp", "Factory New", "", "Souvenir"],
+    );
+  }
+  const [short] = await marketMatches(
+    entries,
+    "AK-47 redline Field-Tested 7 StatTrak",
+    1,
+  );
+  assert.equal(short.pattern, "7");
+  assert.equal((await marketPattern(short.item, short.pattern)).text, "#7");
+  assert.equal((await marketMatches(entries, "ak ch ft 0", 1))[0].pattern, "0");
+  assert.equal((await marketMatches(entries, "ak ch ft 1001 st", 1)).length, 0);
+  assert.equal(
+    (await marketMatches(entries, "m9 emerald fn", 1))[0].pattern,
+    "",
+  );
+  assert.equal(
+    (await marketMatches(entries, "ak ch ft #661 st", 1))[0].pattern,
+    "661",
+  );
   const [case661] = await quickPatterns(entries, "ak case pattern 661", 1);
   assert.equal(case661.item.id, "ch");
   assert.equal(case661.pattern, "661");

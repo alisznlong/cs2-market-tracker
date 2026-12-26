@@ -11,7 +11,7 @@ import {
   getCatalogMeta,
   getItemsByType,
 } from "./catalog.js";
-import { checkPattern, patternChoices, quickPatterns, withPattern } from "./patterns.js";
+import { checkPattern, marketMatches, marketPattern, patternChoices, withPattern } from "./patterns.js";
 import { GUIDES } from "./guides.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
@@ -197,7 +197,7 @@ async function handleMarketGetAutocomplete(
     });
   }
   const entries = await getAllCatalogItems(env);
-  const matches = await quickPatterns(entries, query, 25);
+  const matches = await marketMatches(entries, query, 25);
 
   const choices = matches.map((m) => {
     let displayName: string;
@@ -229,7 +229,7 @@ async function handleMarketGetAutocomplete(
 
 async function resolveMarketQuery(env: Env, query: string) {
   if (!query.startsWith("__pick__:"))
-    return (await quickPatterns(await getAllCatalogItems(env),query,1))[0];
+    return (await marketMatches(await getAllCatalogItems(env), query, 1))[0];
   const [type,id,wear,variant,pattern=""] = query.slice("__pick__:".length).split("|");
   const item = (await getItemsByType(env,type)).find(i=>i.id===id);
   if (item) return {item,type,wear,variant:variant || "Normal",pattern};
@@ -251,7 +251,7 @@ async function handleMarketGetCommand(
     }
 
     const {item, type:itemType, wear, variant} = match;
-    const pattern = await checkPattern(item, getOptionValue(interaction.data?.options, "pattern") || match.pattern);
+    const pattern = await marketPattern(item, getOptionValue(interaction.data?.options, "pattern") || match.pattern);
     if (pattern.error) return editOriginalResponse(env, interaction.token, {content:pattern.error});
     if (!wear && item.wears.length > 0) {
       const variants =
@@ -304,7 +304,8 @@ async function handleBerryHelpCommand(
     "Bot hỗ trợ tra giá skin CS2 (**CSFloat USD/VND**, **Buff163 CNY/VND**, **Skincraft.gg 3D**), theo dõi giá trị loadout, tra cứu hồ sơ player và tổng hợp cẩm nang CS2 / Steam.",
     "",
     "### 1. Tra giá nhanh — `/market-get <query>`",
-    "Gõ tên món đồ + độ mòn, chọn gợi ý hoặc bấm `Enter` luôn:",
+    "Gõ `vũ khí + skin + độ mòn + pattern + st/sv` rồi bấm `Enter` luôn. Có thể bỏ qua pattern và st/sv.",
+    "• `/market-get AK case hardened FT 661 st` • `/market-get AWP dragon lore FN sv`",
     "• `/market-get a1 printstream mw` • `/market-get gut crimson web ft`",
     "• `/market-get m9 doppler p2 fn` • `/market-get btf lore st ft`",
     "• **Pattern:** `/market-get ak ch ft #661` hoặc `/market-get kara blue gem fn`. Gõ `ch` thay cho Case Hardened.",

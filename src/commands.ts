@@ -58,7 +58,7 @@ export const MARKET_GET_COMMAND = {
   options: [
     {
       name: "query",
-      description: "Nhập nhanh tên item + wear/st/sv (Ví dụ: m9 ruby fn)",
+      description: "Vũ khí + skin + độ mòn + pattern + st/sv (VD: AK case hardened FT 661 st, AWP dragon lore FN sv)",
       type: 3, // STRING
       required: true,
       autocomplete: true,

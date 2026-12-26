@@ -154,6 +154,49 @@ export function withPattern<T extends { description?: string; url?: string }>(
   };
 }
 
+// A bare seed belongs after the wear, before an optional variant. Never
+// strip numbers from weapon names, finishes or "phase 2".
+export async function marketMatches(
+  entries: IndexedCatalogEntry[],
+  input: string,
+  limit: number,
+) {
+  const inline = input
+    .trim()
+    .match(
+      /^(.+?\s(?:fn|mw|ft|ww|bs|factory\s+new|minimal\s+wear|field[- ]tested|well[- ]worn|battle[- ]scarred))\s+(\d+)(\s+(?:st|sv|stattrak™?|souvenir))?$/i,
+    );
+  if (!inline) return quickPatterns(entries, input, limit);
+  const [, base, digits, variant = ""] = inline;
+  if (digits.length > 4 || Number(digits) > 1000) return [];
+  const pattern = String(Number(digits));
+  const query = base + variant;
+  const ordinary = searchCatalogQuick(
+    entries,
+    query.replace(/\bch\b/gi, "case hardened"),
+    limit,
+  ).filter((m) => m.wear && !m.item.isFlatItem);
+  if (!ordinary.length)
+    return quickPatterns(entries, query + " #" + pattern, limit);
+  return ordinary.map((m) => ({ ...m, pattern }));
+}
+
+export async function marketPattern(
+  item: CatalogItem,
+  raw: string,
+): Promise<Pattern> {
+  if (
+    !/^\d{1,4}$/.test(raw) ||
+    Number(raw) > 1000 ||
+    item.isFlatItem ||
+    !item.wears.length
+  )
+    return checkPattern(item, raw);
+  const seed = Number(raw);
+  const name = describeSeed(await patternData(), item, seed);
+  return { seed, text: name ? `#${seed} • ${name}` : `#${seed}` };
+}
+
 // Explicit seed markers keep weapon numbers (e.g. Five-SeveN, MP7) intact.
 export async function quickPatterns(
   entries: IndexedCatalogEntry[],
