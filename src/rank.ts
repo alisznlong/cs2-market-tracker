@@ -144,6 +144,10 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string): 
     }
     async function receive(bytes: Bytes, depth = 0): Promise<void> {
       if (done || depth > 2) return;
+      // Steam Multi mixes protobuf and legacy messages (e.g. EMsg 798).
+      // Legacy frames have no protobuf header length at offset 4.
+      const wireType = view(bytes).getUint32(0, true);
+      if (!(wireType & mask) || ![1, 751, 5453, 757].includes(wireType & ~mask)) return;
       const {type, head, body} = unpack(bytes);
       if (type === 1) {
         const multi = fields(body);
@@ -172,6 +176,8 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string): 
       } else if (type === 5453) {
         const envelope = fields(body);
         if (envelope.numbers[1] !== 730) return;
+        const gcType = envelope.numbers[2];
+        if (!(gcType & mask) || ![4004, 9128].includes(gcType & ~mask)) return;
         const msg = unpack(envelope.blobs[3][0]);
         if (msg.type === 4004 && !ready) {
           ready = true;

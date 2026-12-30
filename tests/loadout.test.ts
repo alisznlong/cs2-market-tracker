@@ -745,6 +745,7 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
 });
 
 import { bin, num, packet, premier, query, rankReply } from "../src/rank.js";
+import { gzipSync } from "node:zlib";
 
 test("Premier matches account and rank type only", async () => {
   const entry = (id: number, type: number, score: number) =>
@@ -771,8 +772,22 @@ test("Steam CM login, game, welcome, profile and cleanup", async () => {
     send(data: Uint8Array) {
       const type = Buffer.from(data).readUInt32LE() & 0x7fffffff;
       sent.push(type);
-      if (type === 5514) emit(packet(751,num(2,34),num(1,1)));
-      if (type === 5452 && sent.length === 4) gc(4004,empty);
+      if (type === 5514) {
+        // Legacy EMsg 798 and a protobuf logon response in one compressed Multi.
+        const legacy = Buffer.alloc(48, 0xff);
+        legacy.writeUInt32LE(798);
+        const frames = [legacy, packet(751,num(2,34),num(1,1))];
+        const multi = Buffer.concat(frames.flatMap(frame => {
+          const len = Buffer.alloc(4);
+          len.writeUInt32LE(frame.length);
+          return [len, frame];
+        }));
+        emit(packet(1,empty,Buffer.concat([num(1,multi.length),bin(2,gzipSync(multi))])));
+      }
+      if (type === 5452 && sent.length === 4) {
+        emit(packet(5453,empty,Buffer.concat([num(1,730),num(2,42),bin(3,empty)])));
+        gc(4004,empty);
+      }
       if (type === 5452 && sent.length === 5)
         gc(9128,bin(2,Buffer.concat([num(1,15),bin(20,Buffer.concat([num(6,11),num(2,15432)]))])));
     }
