@@ -297,8 +297,10 @@ export async function lookupSteamPlayer(
   steam64Id: string,
   env: Env,
 ): Promise<PlayerLookupResult> {
-  const [summaryRes, bansRes, hoursRes, leetifyRes, faceitRes, gcRes, cstrackerRes, liveRes] =
+  // Start GC first. Leetify also supplies independent profile stats.
+  const [liveRes, summaryRes, bansRes, hoursRes, leetifyRes, faceitRes, gcRes, cstrackerRes] =
     await Promise.allSettled([
+      fetchLivePremier(steam64Id, env),
       env.STEAM_API_KEY
         ? fetchSteamSummary(steam64Id, env.STEAM_API_KEY)
         : Promise.resolve(null),
@@ -320,7 +322,6 @@ export async function lookupSteamPlayer(
       env.CSSTAT_API_KEY
         ? fetchCsstCstracker(steam64Id, env.CSSTAT_API_KEY)
         : Promise.resolve({ data: null, status: 0 }),
-      fetchLivePremier(steam64Id, env),
     ]);
 
   const ctResult =

@@ -105,11 +105,6 @@ export async function fetchLivePremier(id: string, env: Env): Promise<number | n
     const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
     if (!/^7656119\d{10}$/.test(claims.sub) || !claims.aud?.includes("client") || claims.exp <= Date.now()/1000)
       return null;
-    // Best-effort cooldown across invocations. No cached ratings.
-    const key = "rank:cooldown";
-    if (Number(await env.CATALOG_KV.get(key)) > Date.now())
-      return null;
-    await env.CATALOG_KV.put(key, String(Date.now()+30000), { expirationTtl: 60 });
     const socket = await connect();
     return await query(socket, token, BigInt(claims.sub), id);
   } catch {

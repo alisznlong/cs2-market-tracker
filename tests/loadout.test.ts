@@ -825,3 +825,26 @@ test("Steam friendship subtext follows commendations and remains visible without
   assert.match(cs2.at(-2)!, /\*\*3\*\*.*\*\*5\*\*.*\*\*7\*\*/);
   assert.equal(cs2.at(-1), hint);
 });
+
+test("Consecutive Steam lookups each start GC before Leetify despite the old global cooldown", async t => {
+  const calls: string[] = [];
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async url => {
+    const host = new URL(String(url)).hostname;
+    calls.push(host);
+    if (host === "api.steampowered.com") return Response.json({ response: { serverlist: [] } });
+    return Response.json({ ranks: { premier: 12345 } });
+  };
+  const claims = { sub: "76561197960265743", aud: ["client"], exp: 4102444800 };
+  const env = {
+    STEAM_REFRESH_TOKEN: "test." + btoa(JSON.stringify(claims)) + ".test",
+    LEETIFY_API_KEY: "test",
+    CATALOG_KV: { get: async () => String(Date.now() + 30000) },
+  } as any;
+  for (const id of ["76561197960265743", "76561197960265744", "76561197960265744"]) {
+    const profile = await lookupSteamPlayer(id, env);
+    assert.deepEqual(calls.splice(0), ["api.steampowered.com", "api-public.cs-prod.leetify.com"]);
+    assert.ok(buildSteamEmbed(profile).fields.some(f => f.value.includes("Premier: **12,345** (Leetify)")));
+  }
+});
