@@ -13,6 +13,7 @@ import {
 } from "./catalog.js";
 import { checkPattern, marketMatches, marketPattern, patternChoices, withPattern } from "./patterns.js";
 import { GUIDES } from "./guides.js";
+import { rankReply } from "./rank.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
   buildAllVariantsEmbed,
@@ -329,6 +330,7 @@ async function handleBerryHelpCommand(
     "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **Faceit** & **Leetify**.",
     "• `/steam link` — Bấm **Liên kết Steam** để nhập tài khoản. Đã tự liên kết thì bấm **Gỡ liên kết Steam** để đổi.",
     "• `/steam-me` xem hồ sơ của mình. `/steam user member:@user` xem hồ sơ người khác và ping người được chọn.",
+    "• `/rank player` tra điểm Premier từ CS2 GC bằng Steam64, vanity hoặc friend code (thử nghiệm).",
     "• **Admin** dùng `/steam link user:@user` để liên kết hoặc gỡ giúp người khác.",
     "",
     "### 4. Cẩm nang CS2 & Steam — `/guide`",
@@ -657,6 +659,11 @@ export default {
 
     const command = interaction.data?.name ?? "";
     const actor = interaction.member?.user?.id ?? interaction.user?.id ?? "";
+    if (interaction.type === InteractionType.APPLICATION_COMMAND && command === "rank") {
+      const input = getOptionValue(interaction.data?.options, "player") || "";
+      ctx.waitUntil(rankReply(input, env).then(payload => editOriginalResponse(env, interaction.token, payload)));
+      return jsonResponse({ type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE });
+    }
     const branch = interaction.data?.options?.[0];
     const panel = interaction.type === InteractionType.APPLICATION_COMMAND && command === "steam" && branch?.name === "link";
     const customId = interaction.data?.custom_id ?? "";

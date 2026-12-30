@@ -170,7 +170,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     globalThis.fetch = original;
   });
   globalThis.fetch = async () => Response.json({}, { status: 503 });
-  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 11);
+  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 12);
   assert.ok(!ALL_COMMANDS.some((c) => /^steam-(un)?bind$/.test(c.name)));
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   await run("1", "add", { query: "nonexistent" });
@@ -742,4 +742,42 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
     button(await steamPanel(env, "202", "1", "remove", "", id))?.style,
     3,
   );
+});
+
+import { bin, num, packet, premier, query, rankReply } from "../src/rank.js";
+
+test("Premier matches account and rank type only", async () => {
+  const entry = (id: number, type: number, score: number) =>
+    bin(2, Buffer.concat([num(1, id), bin(20, Buffer.concat([num(6,type), num(2,score)]))]));
+  assert.equal(premier(entry(14,11,22000), 15), undefined);
+  assert.equal(premier(entry(15,6,18), 15), null);
+  assert.equal(premier(entry(15,11,0), 15), null);
+  assert.equal(premier(Buffer.concat([entry(14,11,20000),entry(15,11,15432)]), 15), 15432);
+  assert.match((await rankReply("test", {} as any)).content, /QR/);
+  assert.equal(ALL_COMMANDS.find(c => c.name === "rank")?.options[0].name, "player");
+});
+
+test("Steam CM login, game, welcome, profile and cleanup", async () => {
+  const ws = new EventTarget();
+  const sent: number[] = [];
+  let closed = false;
+  const emit = (data: Uint8Array) => ws.dispatchEvent(new MessageEvent("message", {data}));
+  const empty = new Uint8Array();
+  const gc = (type: number, data: Uint8Array) => emit(packet(5453,empty,Buffer.concat([
+    num(1,730),num(2,type | 0x80000000),bin(3,packet(type,empty,data))
+  ])));
+  const result = query(Object.assign(ws,{
+    accept(){}, close(){closed=true;},
+    send(data: Uint8Array) {
+      const type = Buffer.from(data).readUInt32LE() & 0x7fffffff;
+      sent.push(type);
+      if (type === 5514) emit(packet(751,num(2,34),num(1,1)));
+      if (type === 5452 && sent.length === 4) gc(4004,empty);
+      if (type === 5452 && sent.length === 5)
+        gc(9128,bin(2,Buffer.concat([num(1,15),bin(20,Buffer.concat([num(6,11),num(2,15432)]))])));
+    }
+  }) as any, "fake", 76561197960265729n,"76561197960265743");
+  assert.match(await result, /15,432/);
+  assert.deepEqual(sent,[9805,5514,742,5452,5452]);
+  assert.ok(closed);
 });
