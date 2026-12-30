@@ -111,7 +111,7 @@ interface CsstCstracker {
 
 export interface PlayerLookupResult {
   inventory?: string;
-  pro?: import("./steam-extras.js").ProInfo;
+  pro?: import("./pro-index.js").ProInfo;
   livePremier: number | null;
   gcFriend: boolean;
   steam64Id: string;
@@ -436,7 +436,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const team = pro?.team?.replace(/\s+/g, " ").trim().replace(/[\\[\]*_`~|<>]/g, "\\$&");
   const wiki = liquipediaUrl(verified?.liquipedia) || pro?.liquipedia;
   const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
-    : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro?.path ? ` • Pro ${badge("Pro")}` : "";
+    : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro ? ` • Pro ${badge("Pro")}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
     (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
   const links = [

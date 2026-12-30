@@ -1,7 +1,5 @@
 import { fetchExchangeRates } from "./openskin.js";
-import { proBucket } from "./pro-index.js";
 import type { Env } from "./types.js";
-import { liquipediaUrl, type Verification } from "./steam-badges.js";
 
 const day = 86400;
 
@@ -84,42 +82,4 @@ export function inventoryValue(env: Env, id: string) {
   return cached(env, "steam:inventory:v1:"+id, day, () => readInventory(id))
     .then(value => value.replace(/ \(thiếu giá \d+ món\)$/, ""))
     .catch(() => "tạm không tra được");
-}
-
-type Team = { game: string; name?: string; nickname?: string; members?: { user_id: string }[] };
-export type ProInfo = { nickname: string; team?: string; liquipedia?: string; path?: string };
-type Ranked = ProInfo & { faceit: string; wikiTitle?: string; source?: string };
-
-function playerPage(row: Ranked) {
-  // Older KV entries only stored the permanent revision URL.
-  const title = row.wikiTitle || (row.source?.startsWith("https://liquipedia.net/counterstrike/index.php?")
-    ? new URL(row.source).searchParams.get("title") : null);
-  return liquipediaUrl(title);
-}
-
-export async function proInfo(env: Env, verified: Verification | null,
-  player?: { player_id: string; nickname: string }, id = verified?.steam_id): Promise<ProInfo | undefined> {
-  if (!id || id === env.STEAM_PROFILE_OWNER_ID || (verified &&
-    (verified.steam_id !== id || !["Pro", "Semi-pro"].includes(verified.role)))) return;
-  const bucket = await env.CATALOG_KV.get<Record<string, Ranked>>(proBucket(id), "json").catch(() => null);
-  const ranked = bucket?.[id];
-  if (ranked && player && ranked.faceit === player.player_id) {
-    const {nickname, team, path} = ranked;
-    return {nickname, team, path, liquipedia: playerPage(ranked)};
-  }
-  if (!verified) return;
-  const key = "steam:pro:v2:"+id;
-  return cached<ProInfo>(env, key, day * 30, async () => {
-    if (!player?.nickname || !env.FACEIT_API_KEY) throw Error("Missing FACEIT player");
-    const response = await fetch(`https://open.faceit.com/data/v4/players/${player.player_id}/teams?limit=100`, {
-      headers: { Authorization: "Bearer " + env.FACEIT_API_KEY }, signal: AbortSignal.timeout(3000),
-    });
-    if (!response.ok) throw Error("Teams unavailable");
-    const { items } = await response.json<{items: Team[]}>();
-    const teams = items.filter(t => t.game === "cs2" &&
-      (!t.members?.length || t.members.some(m => m.user_id === player.player_id)));
-    const names = new Set(teams.map(t=>t.name || t.nickname).filter(Boolean));
-    const team = items.length < 100 && names.size === 1 ? [...names][0] : undefined;
-    return { nickname: player.nickname, team };
-  }).catch(() => player?.nickname ? { nickname: player.nickname } : undefined);
 }

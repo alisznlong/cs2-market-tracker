@@ -8,6 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
+    "sync:pro": "tsx scripts/pro-index.ts",
     "sync:catalog": "tsx scripts/sync-catalog.ts",
     "register:commands": "tsx scripts/register-commands.ts"
   },

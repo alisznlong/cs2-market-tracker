@@ -20,3 +20,8 @@ database_id = "ec550a8c-05cf-447f-9cff-afcc4242c981"
 # - DISCORD_APPLICATION_ID
 # - DISCORD_BOT_TOKEN (gửi DM gia hạn Steam)
 # - STEAM_SESSION_KEY (khóa AES-256 dạng base64)
+
+[[rules]]
+type = "Text"
+globs = ["**/PRO.md"]
+fallthrough = true

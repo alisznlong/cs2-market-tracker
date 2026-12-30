@@ -16,7 +16,7 @@ import { traderMessages } from "./trader.js";
 import { GUIDES } from "./guides.js";
 import { checkExpiry, renew, renewalAction } from "./steam-renew.js";
 import { verification, verifyAction } from "./steam-verify.js";
-import { inventoryValue, proInfo } from "./steam-extras.js";
+import { inventoryValue } from "./steam-extras.js";
 import { acceptSteamInvites } from "./rank.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
@@ -35,6 +35,11 @@ import {
   WEAR_FLOAT_RANGES,
   type Env,
 } from "./types.js";
+
+import proMarkdown from "../PROJECT_DOCUMENTATION/PRO.md";
+import { parseProDirectory } from "./pro-index.js";
+
+const proPlayers = parseProDirectory(proMarkdown);
 
 interface DiscordOption {
   name: string;
@@ -550,7 +555,7 @@ async function handleSteamCommand(
       inventoryValue(env, request.steam64Id),
     ]);
     result.inventory = inventory;
-    result.pro = await proInfo(env, verified, result.faceit?.player, request.steam64Id);
+    result.pro = proPlayers.get(request.steam64Id);
     const embed = buildSteamEmbed(result, env.GC_STEAM_ID, env.STEAM_PROFILE_OWNER_ID, verified);
 
     await editOriginalResponse(env, interaction.token, {

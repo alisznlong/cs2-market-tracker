@@ -1257,7 +1257,7 @@ test("Steam verification is private, admin-only and keyed by resolved Steam64", 
   await run(2,"verify",pro);
   const manual = (await display()).split("\n")[0];
   assert.ok(manual.endsWith(" • Pro <:steam_blue:1587948039153258558> • [Liquipedia](https://liquipedia.net/counterstrike/Different_Name)"));
-  profile.pro = {nickname:"ABC",liquipedia:"https://liquipedia.net/counterstrike/Auto"};
+  profile.pro = {nickname:"ABC",team:"X",liquipedia:"https://liquipedia.net/counterstrike/Auto"};
   assert.equal((await display()).split("\n")[0],manual);
   const editPro = (await list()).components[0].components[0];
   const semi = (await run(3,editPro.custom_id)).components[0].components[1];
@@ -1269,9 +1269,9 @@ test("Steam verification is private, admin-only and keyed by resolved Steam64", 
   assert.match((await run(2,"verify",{id,name:"B",role:"Pro"})).content,/tích vàng/);
 });
 
-import { inventoryValue, proInfo } from "../src/steam-extras.js";
+import { inventoryValue } from "../src/steam-extras.js";
 
-test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro teams", async t => {
+test("Steam inventory pages, quantities, missing prices, and inventory cache", async t => {
   const original = globalThis.fetch;
   t.after(() => {globalThis.fetch = original;});
   const saved = new Map<string, string>();
@@ -1284,14 +1284,9 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   const result = await lookupSteamPlayer(id, {} as Env);
   let calls = 0;
   let status = 200;
-  let multiple = false;
   globalThis.fetch = async (input,init) => {
     calls++;
     const url = new URL(String(input));
-    if (url.host === "open.faceit.com") {
-      const team = { game:"cs2",name:"Team X",members:[{user_id:"abc"}] };
-      return Response.json({items:[{game:"csgo",name:"Old"},team,...(multiple?[{...team,name:"Other"}]:[])]});
-    }
     if (url.host === "steamcommunity.com") {
       if(status !== 200) return new Response(null,{status});
       const next = url.searchParams.has("start_assetid");
@@ -1317,37 +1312,26 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   const before = calls;
   assert.equal(await inventoryValue(env,id),result.inventory);
   assert.equal(calls,before);
-  const v = {steam_id:id,display_name:"Admin Name",role:"Semi-pro" as const,revision:"1",platforms:"{}"};
-  const player = {player_id:"abc",nickname:"aBc"};
-  assert.equal(await proInfo(env,{...v,role:"VIP"},player),undefined);
-  result.pro = await proInfo(env,v,player);
-  result.gc = {player_level:16};
-  const embed = buildSteamEmbed(result,undefined,undefined,v);
-  assert.match(embed.description,/\[ABC\].* • Semi-pro <:steam_blue:/);
-  assert.match(embed.fields[0].value,/Team: Team X/);
-  assert.match(embed.fields[0].value,/XP Level: \*\*16\*\*\n• Inventory value: 10\.00/);
-  assert.deepEqual(await proInfo(env,v),result.pro);
-  assert.deepEqual(ttls,[86400,86400,2592000]);
-  multiple=true;
-  saved.clear();
-  assert.equal((await proInfo(env,v,player))?.team,undefined);
+  assert.deepEqual(ttls,[86400,86400]);
   saved.set("steam:inventory:v1:"+id, JSON.stringify("10.00$ | 260.000₫ (thiếu giá 2 món)"));
   assert.equal(await inventoryValue(env,id),"10.00$ | 260.000₫");
-  saved.set("steam:roster:v1:"+id.slice(-1),JSON.stringify({[id]:{nickname:"ProTag",team:"X",faceit:"abc",path:"live/test.md"}}));
-  assert.equal(await proInfo(env,null,{...player,player_id:"other"},id),undefined);
-  result.pro = await proInfo(env,null,player,id);
-  assert.match(buildSteamEmbed(result).description,/PROTAG.* • Pro <:steam_blue:/);
-  assert.doesNotMatch(buildSteamEmbed(result,undefined,id).description,/PROTAG|steam_blue/);
-  assert.doesNotMatch(buildSteamEmbed(result).description,/Valve|Liquipedia|CC BY-SA/);
-  for (const info of [
-    {wikiTitle:"Pro Tag (player)"},
-    {source:"https://liquipedia.net/counterstrike/index.php?title=Pro_Tag_%28player%29&oldid=123"},
-  ]) {
-    saved.set("steam:roster:v1:"+id.slice(-1),JSON.stringify({[id]:{nickname:"ProTag",faceit:"abc",path:"live/test.md",...info}}));
-    result.pro = await proInfo(env,null,player,id);
-    const description = buildSteamEmbed(result).description;
-    assert.ok(description.split("\n")[0].endsWith(" • [Liquipedia](https://liquipedia.net/counterstrike/Pro_Tag_%28player%29)"));
-    assert.equal(description.match(/\[Liquipedia\]/g)?.length,1);
-    assert.doesNotMatch(description,/Valve|contributors|CC BY-SA|oldid/);
-  }
+});
+
+import { parseProDirectory } from "../src/pro-index.js";
+
+test("PRO.md resolves profiles by permanent Steam64 without FACEIT or KV", async () => {
+  const directory = parseProDirectory(readFileSync("PROJECT_DOCUMENTATION/PRO.md","utf8"));
+  const [id, player] = directory.entries().next().value!;
+  const result = await lookupSteamPlayer(id, {} as Env);
+  result.pro = player;
+  const embed = buildSteamEmbed(result);
+  assert.ok(embed.description.includes(" • Pro <:steam_blue:"));
+  assert.ok(embed.description.includes("[Liquipedia]("+player.liquipedia+")"));
+  assert.ok(embed.fields[0].value.includes("Team: "));
+  assert.doesNotMatch(buildSteamEmbed(result,undefined,id).description,/steam_blue/);
+  const line = "Test | X | https://steamcommunity.com/profiles/76561197960265743 | https://liquipedia.net/counterstrike/Test_(player)";
+  assert.ok(parseProDirectory(line).get("76561197960265743")?.liquipedia.endsWith("Test_%28player%29"));
+  assert.throws(()=>parseProDirectory(line+"\n"+line));
+  assert.throws(()=>parseProDirectory(line.replace("liquipedia.net","example.org")));
+  assert.throws(()=>parseProDirectory(line.replace("/profiles/","/id/")));
 });

@@ -14,7 +14,8 @@ dist/
 /EXPORT/
 /Guide preview/
 .local-secrets/
-/PROJECT_DOCUMENTATION/
+/PROJECT_DOCUMENTATION/*
+!/PROJECT_DOCUMENTATION/PRO.md
 /[Ss][Ee][Cc][Rr][Ee][Tt].[Mm][Dd]*
 catalog.generated.json
 CONTEXT_EXPORT.md

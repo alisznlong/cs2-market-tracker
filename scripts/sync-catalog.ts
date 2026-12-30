@@ -1,5 +1,4 @@
 import { writeFileSync } from "node:fs";
-import { buildProIndex } from "./pro-index.js";
 import type { CatalogItem, CatalogMeta, ItemTypeValue } from "../src/types.js";
 
 const BYMYKEL_BASE =
@@ -212,11 +211,6 @@ async function uploadToCloudflareKV(
   const kvPairs: Array<{ key: string; value: string }> = [
     { key: "catalog:meta", value: JSON.stringify(meta) },
   ];
-  try {
-    kvPairs.push(...await buildProIndex());
-  } catch (error) {
-    console.warn("Keeping previous Steam pro index", error);
-  }
 
   for (const [type, items] of Object.entries(buckets)) {
     kvPairs.push({

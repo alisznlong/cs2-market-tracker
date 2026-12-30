@@ -1,1 +1,20 @@
-export const proBucket = (id: string) => "steam:roster:v1:" + id.slice(-1);
+export type ProInfo = { nickname: string; team: string; liquipedia: string };
+
+export function parseProDirectory(markdown: string) {
+  const players = new Map<string, ProInfo>();
+  for (const [index, raw] of markdown.split(/\r?\n/).entries()) {
+    const line = raw.trim();
+    if (!line.includes("|") || line.startsWith("Format:")) continue;
+    const fields = line.split("|").map(s => s.trim());
+    const [nickname, team, profile, wiki] = fields;
+    const id = /^https:\/\/steamcommunity\.com\/profiles\/(7656119\d{10})\/?$/.exec(profile)?.[1];
+    if (fields.length !== 4 || !nickname || !team || !id || players.has(id) ||
+        !/^https:\/\/liquipedia\.net\/counterstrike\/[^\s?#\\]+$/.test(wiki)) {
+      throw Error(`Invalid or duplicate PRO.md entry on line ${index + 1}`);
+    }
+    const liquipedia = wiki.replaceAll("(", "%28").replaceAll(")", "%29");
+    players.set(id, { nickname, team, liquipedia });
+  }
+  if (!players.size) throw Error("Empty PRO.md");
+  return players;
+}
