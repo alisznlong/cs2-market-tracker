@@ -3,6 +3,7 @@ import { badge, liquipediaUrl, socialLinks, type Verification } from "./steam-ba
 import { formatPremierRating } from "./premier.js";
 import { currentSession } from "./steam-renew.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
+import { PRO_PLAYERS } from "./proPlayers.js";
 import type { Env } from "./types.js";
 
 const STEAM_API_BASE = "https://api.steampowered.com";
@@ -420,8 +421,10 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   const color = hasBan ? 0xef4444 : 0x22c55e;
   const verified = verification?.steam_id === steam64Id && steam64Id !== ownerSteamId ? verification : null;
+  const catalogPro = steam64Id !== ownerSteamId ? PRO_PLAYERS[steam64Id] : undefined;
   const pro = steam64Id !== ownerSteamId && (!verified || verified.role === "Pro" || verified.role === "Semi-pro")
-    ? result.pro : undefined;
+    ? (result.pro ?? (catalogPro ? { nickname: catalogPro.alias, team: catalogPro.team, liquipedia: catalogPro.liqUrl } : undefined))
+    : undefined;
   const playerName =
     pro?.nickname || verified?.display_name || summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
   const profileUrl =
@@ -435,8 +438,9 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
   const team = pro?.team?.replace(/\s+/g, " ").trim().replace(/[\\[\]*_`~|<>]/g, "\\$&");
   const wiki = liquipediaUrl(verified?.liquipedia) || pro?.liquipedia;
+  const proTier = catalogPro?.tier ?? "Pro";
   const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
-    : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro ? ` • Pro ${badge("Pro")}` : "";
+    : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro ? ` • ${proTier} ${badge(proTier)}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
     (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
   const links = [
@@ -446,8 +450,10 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     `[cstracker](https://cstracker.gg/players/${steam64Id})`,
   ];
   if (faceitUrl) links.unshift(`[Faceit](${faceitUrl})`);
+  const isProOrSemi = steam64Id !== ownerSteamId && (verified?.role === "Pro" || verified?.role === "Semi-pro" || Boolean(pro));
+  const teamSuffix = isProOrSemi && team ? ` (${team})` : "";
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
+    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
     "",
@@ -466,7 +472,6 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   // 2. CS2 + CSTracker (2 cột ngang hàng)
   const cs2Lines: string[] = [`${CS2_EMOJI} **CS2**`];
-  if (team) cs2Lines.push(`• Team: ${team}`);
   const rating = result.livePremier ?? leetify?.ranks?.premier;
   if (rating != null && Number.isFinite(rating) && rating > 0) {
     const source = result.livePremier != null ? "live" : "Leetify";
