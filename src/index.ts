@@ -475,10 +475,10 @@ async function handleGuideCommand(
   const color = guide.group === "cs" ? 0xf59e0b : 0x1b2838;
   const totalChunks = guide.chunks.length;
   const allEmbeds = guide.chunks.map((chunk, idx) => ({
-    title:
+    title: guide.partTitles?.[idx + 1] ?? (
       idx === 0
         ? guide.title
-        : `${guide.title} (phần ${idx + 1}/${totalChunks})`,
+        : `${guide.title} (phần ${idx + 1}/${totalChunks})`),
     description: chunk,
     color,
   }));
