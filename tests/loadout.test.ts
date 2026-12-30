@@ -813,3 +813,15 @@ test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
   profile.leetify = null;
   assert.deepEqual(line(), ["• Premier: **15,432** (live)"]);
 });
+
+test("Steam friendship subtext follows commendations and remains visible without them", async () => {
+  const profile = await lookupSteamPlayer("76561197960265743", {} as any);
+  const hint = "-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561198846792573)";
+  const lines = () => buildSteamEmbed(profile).fields.find(f => f.value.includes("Premier:"))!.value.split("\n");
+  assert.equal(lines().at(-1), hint);
+  profile.gc = { commendations: { friendly: 3, leader: 5, teaching: 7 } };
+  const cs2 = lines();
+  assert.equal(cs2.at(-3), "• Commendations");
+  assert.match(cs2.at(-2)!, /\*\*3\*\*.*\*\*5\*\*.*\*\*7\*\*/);
+  assert.equal(cs2.at(-1), hint);
+});

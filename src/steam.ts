@@ -463,6 +463,10 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     );
   }
 
+  cs2Lines.push(
+    "-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561198846792573)",
+  );
+
   fields.push({
     name: "\u200b",
     value: cs2Lines.join("\n"),
