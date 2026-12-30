@@ -15,6 +15,7 @@ import { checkPattern, marketMatches, marketPattern, patternChoices, withPattern
 import { traderMessages } from "./trader.js";
 import { GUIDES } from "./guides.js";
 import { checkExpiry, renew, renewalAction } from "./steam-renew.js";
+import { verification, verifyAction } from "./steam-verify.js";
 import { acceptSteamInvites } from "./rank.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
@@ -334,6 +335,7 @@ async function handleBerryHelpCommand(
     "• `/steam-me` xem hồ sơ của mình. `/steam user member:@user` xem hồ sơ người khác. Tra bằng tên Discord hoặc ID Steam đã liên kết sẽ ping người được tra.",
     "• Điểm Premier ưu tiên CS2 GC (live), nếu không có thì dùng Leetify.",
     "• **Admin** dùng `/steam link user:@user` để liên kết hoặc gỡ giúp người khác.",
+    "• **Admin** dùng `/steam verify` để cấp tích, `/steam verify-list` để sửa hoặc xóa. Với Content creator, nhập `tt yt fb tw` cho các nền tảng muốn gắn nhé!",
     "",
     "### 4. Cẩm nang CS2 & Steam — `/guide`",
     "• `/guide cs <mục>`: Mua/bán skin, mua Prime, lấy lại Prime, check legit, Trust Factor, Cooldown, map tập, chế độ chơi, xem demo FACEIT & VAC Live...",
@@ -353,8 +355,8 @@ async function handleBerryHelpCommand(
     "• `/loadout-custom-set name:panda` — Tạo hoặc mở bộ `panda`.",
     "• `/loadout-custom-set name:panda query:ak redline ft` — Thêm AK Redline FT vào bộ.",
     "• Chọn `action:edit` để đổi món, `action:remove` để bỏ món hoặc `action:delete confirm:true` để xóa cả bộ.",
-    "",
-    "### 7. Trader & Link Group Chợ dời chuẩn — `/chodoi`",
+  ].join("\n");
+  const traderHelp = [
     "• `/trader` — Xem danh sách trader, link Facebook, Steam và bài check legit trong Chợ dời.",
     "Hiển thị link chính và link cố định của **VN-CS:GO Chợ dời** và **VN-CS2 Chợ dời (dự phòng)** để tránh vào nhầm group giả mạo.",
   ].join("\n");
@@ -363,6 +365,7 @@ async function handleBerryHelpCommand(
     title: "berry's market tracker — Hướng dẫn sử dụng",
     color: 0x5865f2,
     description,
+    fields: [{ name: "7. Trader & Link Group Chợ dời chuẩn — `/chodoi`", value: traderHelp }],
     footer: { text: "berry's market tracker" },
   };
 
@@ -537,8 +540,14 @@ async function handleSteamCommand(
       return;
     }
 
-    const result = await lookupSteamPlayer(request.steam64Id, env);
-    const embed = buildSteamEmbed(result, env.GC_STEAM_ID, env.STEAM_PROFILE_OWNER_ID);
+    const [result, verified] = await Promise.all([
+      lookupSteamPlayer(request.steam64Id, env),
+      verification(env, request.steam64Id).catch(() => {
+        console.error("Steam verification lookup failed");
+        return null;
+      }),
+    ]);
+    const embed = buildSteamEmbed(result, env.GC_STEAM_ID, env.STEAM_PROFILE_OWNER_ID, verified);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
@@ -678,6 +687,24 @@ export default {
     const branch = interaction.data?.options?.[0];
     const panel = interaction.type === InteractionType.APPLICATION_COMMAND && command === "steam" && branch?.name === "link";
     const customId = interaction.data?.custom_id ?? "";
+    const verifyCommand = interaction.type === 2 && command === "steam" &&
+      (branch?.name === "verify" || branch?.name === "verify-list");
+    if (verifyCommand || customId.startsWith("sv:")) {
+      const fields: Record<string,string> = {};
+      for (const option of branch?.options ?? []) fields[option.name] = String(option.value ?? "");
+      for (const { component } of interaction.data?.components ?? []) {
+        if (component?.custom_id) fields[component.custom_id] = component.value ?? "";
+      }
+      const action = verifyCommand ? branch.name : customId;
+      const response = verifyAction(env, actor, interaction.type, action, fields)
+        .catch(() => ({ type: 4, data: { flags: 64, content: "Không thể xử lý xác minh Steam. Hãy thử lại nhé." } }));
+      if ((verifyCommand && action === "verify" && fields.role === "Content creator") ||
+          (interaction.type === 3 && customId.startsWith(`sv:${actor}:role:`))) {
+        return jsonResponse(await response);
+      }
+      ctx.waitUntil(response.then(({data}) => editOriginalResponse(env, interaction.token, data)));
+      return jsonResponse({ type: 5, data: { flags: 64 } });
+    }
     if (customId.startsWith("gcqr:")) {
       const action = renewalAction(actor, customId, env.GC_DISCORD_OWNER_ID);
       if (interaction.type !== InteractionType.MESSAGE_COMPONENT || !action || !env.STEAM_SESSION_KEY) {

@@ -28,6 +28,8 @@ test("Steam branches expose one input and notify only the selected member", () =
       ["player", 1, [["id", 3, true]]],
       ["user", 1, [["member", 6, true]]],
       ["link", 1, [["user", 6, false]]],
+      ["verify", 1, [["id", 3, true], ["name", 3, true], ["role", 3, true], ["platform", 3, false]]],
+      ["verify-list", 1, []],
     ],
   );
   const target = [{ name: "user", options: [{ name: "member", value: "22" }] }];
@@ -1187,4 +1189,68 @@ test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer",
     result.bans = null;
     assert.match(fields(),/Trạng thái: Không rõ/);
   }
+});
+
+import { verification, verificationSchema, verifyAction } from "../src/steam-verify.js";
+
+test("Steam verification is private, admin-only and keyed by resolved Steam64", async t => {
+  const db = new DatabaseSync(":memory:");
+  assert.equal(verificationSchema, readFileSync("migrations/0005_steam_verifications.sql", "utf8").replaceAll("\r","").trim());
+  const original = globalThis.fetch;
+  t.after(() => { db.close(); globalThis.fetch = original; });
+  const env = {
+    STEAM_API_KEY: "test", LOADOUT_ADMIN_IDS: "101, 202",
+    DB: { prepare(sql: string) {
+      const stmt = db.prepare(sql);
+      return { run: () => stmt.run(), bind(...args: any[]) { return {
+        first: () => stmt.get(...args), all: () => ({results: stmt.all(...args)}),
+        run: () => ({meta: stmt.run(...args)}),
+      }; } };
+    } },
+  } as unknown as Env;
+  const id = "76561197960265743";
+  const profile = await lookupSteamPlayer(id, {} as Env);
+  globalThis.fetch = async url => Response.json({response: String(url).includes("ResolveVanityURL")
+    ? {success:1,steamid:id} : {players:[{steamid:id}]}});
+  const run = async (type:number, action:string, fields = {}, actor="101") => {
+    const response = await verifyAction(env, actor, type, action, fields);
+    if (response.type !== 9) assert.equal((response.data as any).flags, 64);
+    return response.data as any;
+  };
+  const create = {id:"berry", name:"ABC Gaming",role:"Content creator",platform:"tt yt"};
+  assert.match((await run(2,"verify-list")).content,/Chưa có/);
+  assert.match((await run(2,"verify",create,"99")).content,/Chỉ admin/);
+  assert.match((await run(2,"verify-list",{},"99")).content,/Chỉ admin/);
+  assert.match((await run(2,"verify",{...create,role:"VIP"})).content,/Chỉ Content/);
+  const form = await run(2,"verify",create);
+  assert.deepEqual(form.components.map((c:any)=>c.component.custom_id),["name","tt","yt"]);
+  const values = {name:create.name,tt:"@test",yt:"gaming"};
+  assert.match((await run(5,form.custom_id,values,"202")).content,/không hợp lệ/);
+  assert.match((await run(5,form.custom_id,{...values,yt:"https://bad"})).content,/username/);
+  await run(5,form.custom_id,values);
+  const display = async () => buildSteamEmbed(profile, undefined, undefined, await verification(env,id)).description;
+  assert.match(await display(),/ABC GAMING.*Content creator.*steam_blue/);
+  assert.match(await display(),/tiktok.com\/@test/);
+  assert.match(await display(),/youtube.com\/@gaming/);
+  assert.match((await run(2,"verify",{id:encodeFriendCode(id),name:"B",role:"Pro"})).content,/đã có tích/);
+  const list = () => run(2,"verify-list");
+  const [edit,del] = (await list()).components[0].components;
+  const confirm = (await run(3,del.custom_id)).components[0].components[0].custom_id;
+  const buttons = (await run(3, edit.custom_id)).components[0].components;
+  const creator = await run(3,buttons[2].custom_id);
+  assert.equal(creator.components[1].component.value,"test");
+  await run(5,creator.custom_id,{...values,fb:"123",tw:"stream"});
+  assert.match(await display(),/profile.php\?id=123/);
+  assert.match(await display(),/twitch.tv\/stream/);
+  assert.match((await run(3,confirm)).content,/đã thay đổi/);
+  const editAgain = (await list()).components[0].components[0];
+  const vip = (await run(3,editAgain.custom_id)).components[0].components[3];
+  await run(5,(await run(3,vip.custom_id)).custom_id,{name:"VIP Test"});
+  assert.match(await display(),/VIP TEST.*steam_orange/);
+  assert.doesNotMatch(await display(),/social_/);
+  const remove = (await list()).components[0].components[1];
+  await run(3,(await run(3,remove.custom_id)).components[0].components[0].custom_id);
+  assert.doesNotMatch(await display(),/steam_orange/);
+  env.STEAM_PROFILE_OWNER_ID = id;
+  assert.match((await run(2,"verify",{id,name:"B",role:"Pro"})).content,/tích vàng/);
 });

@@ -78,6 +78,8 @@ const steamTarget = {
   type: 6,
 } as const;
 
+import { roles } from "./steam-badges.js";
+
 export const STEAM_COMMAND = {
   name: "steam",
   description: "Tra cứu nhanh thông tin player CS2",
@@ -100,6 +102,17 @@ export const STEAM_COMMAND = {
       description: "Liên kết hoặc gỡ tài khoản Steam",
       options: [{ ...steamTarget, required: false }],
     },
+    {
+      type: 1, name: "verify", description: "Admin • Cấp tích cho hồ sơ Steam",
+      options: [
+        { ...steamPlayer, name: "id", required: true },
+        { type: 3, name: "name", description: "Tên hiển thị", required: true, max_length: 48 },
+        { type: 3, name: "role", description: "Vai trò", required: true,
+          choices: roles.map(name => ({ name, value: name })) },
+        { type: 3, name: "platform", description: "Content creator • Nhập tt yt fb tw tùy chọn, cách nhau bằng dấu cách", required: false },
+      ],
+    },
+    { type: 1, name: "verify-list", description: "Admin • Xem, sửa và xóa xác minh Steam riêng tư", options: [] },
   ],
 } as const;
 

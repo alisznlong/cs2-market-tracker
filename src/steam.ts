@@ -1,4 +1,5 @@
 import { fetchLivePremier } from "./rank.js";
+import { badge, socialLinks, type Verification } from "./steam-badges.js";
 import { formatPremierRating } from "./premier.js";
 import { currentSession } from "./steam-renew.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
@@ -403,7 +404,7 @@ export function premierHint(gcSteamId: string | undefined, friendWithLiveRating:
   return `-# Để tra rank Premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/${gcSteamId}). Với tài khoản chưa kết bạn, bot sẽ lấy dữ liệu từ Leetify.`;
 }
 
-export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, ownerSteamId?: string) {
+export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, ownerSteamId?: string, verification?: Verification | null) {
   const { steam64Id, summary, bans, cs2Hours, leetify, faceit, gc, cstracker } =
     result;
   const hasBan = Boolean(
@@ -416,8 +417,9 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   );
 
   const color = hasBan ? 0xef4444 : 0x22c55e;
+  const verified = verification?.steam_id === steam64Id && steam64Id !== ownerSteamId ? verification : null;
   const playerName =
-    summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
+    verified?.display_name || summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
   const profileUrl =
     summary?.profileurl || `https://steamcommunity.com/profiles/${steam64Id}`;
 
@@ -427,7 +429,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const friendCode = encodeFriendCode(steam64Id);
   const linkName = playerName.replace(/\s+/g, " ").trim().toUpperCase()
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
-  const ownerLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}` : "";
+  const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
+    : verified ? ` • ${verified.role} ${badge(verified.role)}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
     (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
   const links = [
@@ -438,7 +441,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   ];
   if (faceitUrl) links.unshift(`[Faceit](${faceitUrl})`);
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${ownerLabel}`,
+    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${roleLabel}`,
+    ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
     "",
     `• Steam64: \`${steam64Id}\``,
