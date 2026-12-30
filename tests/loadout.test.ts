@@ -1258,7 +1258,7 @@ test("Steam verification is private, admin-only and keyed by resolved Steam64", 
   const manual = (await display()).split("\n")[0];
   assert.ok(manual.endsWith(" • Pro <:steam_blue:1587948039153258558> • [Liquipedia](https://liquipedia.net/counterstrike/Different_Name)"));
   profile.pro = {nickname:"ABC",team:"X",liquipedia:"https://liquipedia.net/counterstrike/Auto"};
-  assert.equal((await display()).split("\n")[0],manual);
+  assert.ok((await display()).split("\n")[0].includes("(X) • Pro <:steam_blue:1587948039153258558> • [Liquipedia](https://liquipedia.net/counterstrike/Different_Name)"));
   const editPro = (await list()).components[0].components[0];
   const semi = (await run(3,editPro.custom_id)).components[0].components[1];
   const formPro = await run(3,semi.custom_id);
@@ -1325,9 +1325,9 @@ test("PRO.md resolves profiles by permanent Steam64 without FACEIT or KV", async
   const result = await lookupSteamPlayer(id, {} as Env);
   result.pro = player;
   const embed = buildSteamEmbed(result);
-  assert.ok(embed.description.includes(" • Pro <:steam_blue:"));
+  assert.ok(embed.description.includes(`(${player.team}) • ${player.tier ?? "Pro"} <:steam_blue:`));
   assert.ok(embed.description.includes("[Liquipedia]("+player.liquipedia+")"));
-  assert.ok(embed.fields[0].value.includes("Team: "));
+  assert.ok(!embed.fields[0].value.includes("Team: "));
   assert.doesNotMatch(buildSteamEmbed(result,undefined,id).description,/steam_blue/);
   const line = "Test | X | https://steamcommunity.com/profiles/76561197960265743 | https://liquipedia.net/counterstrike/Test_(player)";
   assert.ok(parseProDirectory(line).get("76561197960265743")?.liquipedia.endsWith("Test_%28player%29"));
