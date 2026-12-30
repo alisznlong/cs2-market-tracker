@@ -1131,6 +1131,23 @@ test("Linked Steam panel hides the hint when Steam confirms friendship and GC re
   assert.doesNotMatch(panel.content,/kết bạn Steam|Leetify/);
 });
 
+test("Steam links the name inline and badges only the configured profile", async () => {
+  const id = "76561197960265743";
+  const other = "76561197960265999";
+  const result = await lookupSteamPlayer(id, {} as Env);
+  const url = "https://steamcommunity.com/id/example/";
+  result.summary = { steamid: id, personaname: "[CS] A_B", profileurl: url };
+  const normal = buildSteamEmbed(result, id, other);
+  assert.ok(!("title" in normal) && !("url" in normal));
+  const heading = `<:steam:1584448785218805881> **Steam Profile** • [\\[CS\\] A\\_B](${url})`;
+  assert.equal(normal.description.split("\n")[0], heading);
+  assert.doesNotMatch(buildSteamEmbed(result).description, /Bot owner|steam_owner_gold/);
+  const owner = buildSteamEmbed(result, other, id);
+  assert.equal(owner.description.split("\n")[0], heading + " • Bot owner <:steam_owner_gold:1587942401744441508>");
+  result.summary = null;
+  assert.ok(buildSteamEmbed(result).description.includes(`[${id}](https://steamcommunity.com/profiles/${id})`));
+});
+
 test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer", async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
@@ -1142,7 +1159,10 @@ test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer",
     const result = await lookupSteamPlayer(id, {STEAM_API_KEY:"test"} as Env);
     result.summary = {steamid:id,personaname:"Test",profileurl:"",timecreated: Date.UTC(2020,1,9)/1000};
     result.bans = {VACBanned:false,NumberOfVACBans:0,NumberOfGameBans:0,DaysSinceLastBan:0,EconomyBan:"none",CommunityBanned:false};
-    const fields = () => buildSteamEmbed(result).fields.map(f=>f.value).join("\n");
+    const fields = () => {
+      const embed = buildSteamEmbed(result);
+      return [embed.description, ...embed.fields.map(f => f.value)].join("\n");
+    };
     assert.ok(fields().includes(`Giờ chơi CS2: **${label}**`));
     assert.ok(fields().includes("09/02/2020"));
     assert.ok(fields().includes("✅Không có ban"));

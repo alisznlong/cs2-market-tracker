@@ -6,6 +6,7 @@ export interface Env {
   DISCORD_APPLICATION_ID: string;
   TRADER_SHEET_ID?: string;
   STEAM_API_KEY?: string;
+  STEAM_PROFILE_OWNER_ID?: string;
   STEAM_REFRESH_TOKEN?: string;
   GC_STEAM_ID?: string;
   GC_DISCORD_OWNER_ID?: string;

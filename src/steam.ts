@@ -371,6 +371,7 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
 }
 
 const STEAM_EMOJI = "<:steam:1584448785218805881>";
+const OWNER_BADGE = "<:steam_owner_gold:1587942401744441508>";
 const FACEIT_EMOJI = "<:faceit:1584448779099312170>";
 const LEETIFY_EMOJI = "<:leetify:1584448781867548763>";
 const CS2_EMOJI = "<:cs2:1584451644085637241>";
@@ -402,7 +403,7 @@ export function premierHint(gcSteamId: string | undefined, friendWithLiveRating:
   return `-# Để tra rank Premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/${gcSteamId}). Với tài khoản chưa kết bạn, bot sẽ lấy dữ liệu từ Leetify.`;
 }
 
-export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) {
+export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, ownerSteamId?: string) {
   const { steam64Id, summary, bans, cs2Hours, leetify, faceit, gc, cstracker } =
     result;
   const hasBan = Boolean(
@@ -424,7 +425,11 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
 
   // 1. Steam info
   const friendCode = encodeFriendCode(steam64Id);
+  const linkName = playerName.replace(/\s+/g, " ").trim()
+    .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
+  const ownerLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}` : "";
   const steamLines: string[] = [
+    `${STEAM_EMOJI} **Steam Profile** • [${linkName}](${profileUrl})${ownerLabel}`,
     `[Steam](${profileUrl}) • [csst.at](https://csst.at/profile/${steam64Id}) • [CSStats](https://csstats.gg/player/${steam64Id}) • [Leetify](https://leetify.com/app/profile/${steam64Id}) • [cstracker](https://cstracker.gg/players/${steam64Id})`,
     "",
     `• Steam64: \`${steam64Id}\``,
@@ -439,12 +444,6 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
     : cs2Hours < 1 ? "dưới 1 giờ" : `${cs2Hours.toLocaleString("en-US")} giờ`;
   steamLines.push(`• Giờ chơi CS2: **${playtime}**`);
   steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`, "\u200b");
-
-  fields.push({
-    name: `${STEAM_EMOJI} Steam Profile`,
-    value: steamLines.join("\n"),
-    inline: false,
-  });
 
   // 2. CS2 + CSTracker (2 cột ngang hàng)
   const cs2Lines: string[] = [`${CS2_EMOJI} **CS2**`];
@@ -666,8 +665,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
   }
 
   return {
-    title: playerName,
-    url: profileUrl,
+    description: steamLines.join("\n"),
     color,
     thumbnail: summary?.avatarfull ? { url: summary.avatarfull } : undefined,
     fields,

@@ -538,7 +538,7 @@ async function handleSteamCommand(
     }
 
     const result = await lookupSteamPlayer(request.steam64Id, env);
-    const embed = buildSteamEmbed(result, env.GC_STEAM_ID);
+    const embed = buildSteamEmbed(result, env.GC_STEAM_ID, env.STEAM_PROFILE_OWNER_ID);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
