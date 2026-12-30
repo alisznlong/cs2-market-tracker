@@ -1,4 +1,5 @@
 import { fetchLivePremier } from "./rank.js";
+import { formatPremierRating } from "./premier.js";
 import { currentSession } from "./steam-renew.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
 import type { Env } from "./types.js";
@@ -450,7 +451,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
   const rating = result.livePremier ?? leetify?.ranks?.premier;
   if (rating != null && Number.isFinite(rating) && rating > 0) {
     const source = result.livePremier != null ? "live" : "Leetify";
-    cs2Lines.push(`• Premier: **${rating.toLocaleString("en-US")}** (${source})`);
+    cs2Lines.push(`• Premier: **${formatPremierRating(rating)}** (${source})`);
   } else {
     cs2Lines.push("• Premier: Unknown (chưa đăng kí hoặc private Leetify)");
   }

@@ -826,6 +826,24 @@ test("Steam CM login, game, welcome, profile and cleanup", async () => {
 });
 
 import { buildSteamEmbed, lookupSteamPlayer } from "../src/steam.js";
+import { formatPremierRating } from "../src/premier.js";
+
+test("Premier uses the matching double slash and digits at every color boundary", () => {
+  const ids = new Set<string>();
+  for (let tier = 0; tier <= 6; tier++) {
+    for (const rating of [Math.max(1, tier * 5000), tier * 5000 + 1234, tier * 5000 + 4999, ...(tier === 6 ? [50000] : [])]) {
+      const decoded = formatPremierRating(rating).replace(/<:brp(\d)_(slash|\d):(\d{17,20})>/g, (_, color, glyph, id) => {
+        assert.equal(Number(color), tier);
+        return glyph === "slash" ? "//" : glyph;
+      });
+      assert.equal(decoded, "//" + rating.toLocaleString("en-US"));
+    }
+    for (let digit = 0; digit < 10; digit++) {
+      for (const [, id] of formatPremierRating(tier * 5000 + 100 + digit).matchAll(/:(\d{17,20})>/g)) ids.add(id);
+    }
+  }
+  assert.equal(ids.size, 77);
+});
 
 test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
   const profile = await lookupSteamPlayer("76561197960265743", {} as any);
@@ -835,11 +853,11 @@ test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
   profile.leetify = { ranks: { premier: null } };
   assert.deepEqual(line(), missing);
   profile.leetify = { ranks: { premier: 12345 } };
-  assert.deepEqual(line(), ["• Premier: **12,345** (Leetify)"]);
+  assert.deepEqual(line(), [`• Premier: **${formatPremierRating(12345)}** (Leetify)`]);
   profile.livePremier = 15432;
-  assert.deepEqual(line(), ["• Premier: **15,432** (live)"]);
+  assert.deepEqual(line(), [`• Premier: **${formatPremierRating(15432)}** (live)`]);
   profile.leetify = null;
-  assert.deepEqual(line(), ["• Premier: **15,432** (live)"]);
+  assert.deepEqual(line(), [`• Premier: **${formatPremierRating(15432)}** (live)`]);
 });
 
 test("Steam friendship subtext follows commendations and remains visible without them", async () => {
@@ -880,7 +898,7 @@ test("Consecutive Steam lookups each start GC before Leetify despite the old glo
   for (const id of ["76561197960265743", "76561197960265744", "76561197960265744"]) {
     const profile = await lookupSteamPlayer(id, env);
     assert.deepEqual(calls.splice(0), ["api.steampowered.com", "api-public.cs-prod.leetify.com"]);
-    assert.ok(buildSteamEmbed(profile).fields.some(f => f.value.includes("Premier: **12,345** (Leetify)")));
+    assert.ok(buildSteamEmbed(profile).fields.some(f => f.value.includes(`Premier: **${formatPremierRating(12345)}** (Leetify)`)));
   }
 });
 
