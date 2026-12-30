@@ -733,6 +733,8 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
   assert.match((await run("101", "steam-unbind")).content, /Đã gỡ/);
   const button = (result: Awaited<ReturnType<typeof steamPanel>>) =>
     result.components[0]?.components[0];
+  const panelEnv = {...env,GC_STEAM_ID:"76561197960265999"};
+  assert.match((await steamPanel(panelEnv,"1","1")).content,/Với tài khoản chưa kết bạn, bot sẽ lấy dữ liệu từ Leetify/);
   const open = button(await steamPanel(env, "1", "1"))!;
   assert.equal(open.style, 3);
   assert.equal(linkAction(env, "2", open.custom_id), undefined);
@@ -742,6 +744,7 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
   assert.equal(linkAction(env, "1", modal.custom_id)?.action, "save");
   const saved = button(await steamPanel(env, "1", "1", "save", "berry"))!;
   assert.equal(saved.style, 4);
+  assert.match((await steamPanel(panelEnv,"1","1")).content,/Leetify/);
   assert.equal(linkAction(env, "1", saved.custom_id)?.expected, id);
   assert.equal(button(await steamPanel(env, "2", "1")), undefined);
   assert.equal(
@@ -817,7 +820,7 @@ test("Steam CM login, game, welcome, profile and cleanup", async () => {
         gc(9128,bin(2,Buffer.concat([num(1,15),bin(20,Buffer.concat([num(6,11),num(2,15432)]))])));
     }
   }) as any, "fake", 76561197960265729n,"76561197960265743");
-  assert.equal(await result, 15432);
+  assert.deepEqual(await result, {rating:15432, isFriend:false});
   assert.deepEqual(sent,[9805,5514,742,5452,5452]);
   assert.ok(closed);
 });
@@ -841,7 +844,7 @@ test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
 
 test("Steam friendship subtext follows commendations and remains visible without them", async () => {
   const profile = await lookupSteamPlayer("76561197960265743", {} as any);
-  const hint = "-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561197960265999)";
+  const hint = "-# Để tra rank Premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561197960265999). Với tài khoản chưa kết bạn, bot sẽ lấy dữ liệu từ Leetify.";
   const lines = () => buildSteamEmbed(profile,"76561197960265999").fields.find(f => f.value.includes("Premier:"))!.value.split("\n");
   assert.equal(lines().at(-1), hint);
   profile.gc = { commendations: { friendly: 3, leader: 5, teaching: 7 } };
@@ -849,6 +852,13 @@ test("Steam friendship subtext follows commendations and remains visible without
   assert.equal(cs2.at(-3), "• Commendations");
   assert.match(cs2.at(-2)!, /\*\*3\*\*.*\*\*5\*\*.*\*\*7\*\*/);
   assert.equal(cs2.at(-1), hint);
+  profile.gcFriend = true;
+  profile.leetify = {ranks:{premier:10000}};
+  assert.equal(lines().at(-1), hint);
+  profile.livePremier = 14000;
+  assert.ok(!lines().includes(hint));
+  profile.gcFriend = false;
+  assert.equal(lines().at(-1), hint);
 });
 
 test("Consecutive Steam lookups each start GC before Leetify despite the old global cooldown", async t => {
@@ -981,7 +991,7 @@ test("Steam accepts only current incoming invites and waits before asking GC", a
     return join(size,data);
   };
   const multi = packet(1,empty,bin(2,join(frame(snapshot),frame(withdrawn))));
-  for (const target of [null, invite.toString(),(base+104n).toString()]) {
+  for (const target of [null, invite.toString(),(base+103n).toString(),(base+104n).toString()]) {
     const ws = new EventTarget();
     const log: (number|bigint)[] = [];
     const emit = (data: Uint8Array) => ws.dispatchEvent(new MessageEvent("message",{data}));
@@ -1011,7 +1021,7 @@ test("Steam accepts only current incoming invites and waits before asking GC", a
         }
       }
     }) as any,"fake",owner,target,undefined,steamAccount);
-    assert.equal(result,target ? 15432 : null);
+    assert.deepEqual(result,target ? {rating:15432,isFriend:target !== (base+104n).toString()} : null);
     assert.deepEqual(log, target === null ? [invite,base+43n,792,792] :
       target === invite.toString() ? [742,invite,792,5452] : [742,5452]);
   }
@@ -1065,4 +1075,39 @@ test("Trader messages split safely, cache and flag stale data when Sheets fails"
   assert.match(JSON.stringify(await traderMessages(env)),/đang dùng bản lưu/);
   saved=null;
   assert.match(JSON.stringify(await traderMessages(env)),/Chưa tải được/);
+});
+
+test("Linked Steam panel hides the hint when Steam confirms friendship and GC returns Premier", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const id = "76561197960265743";
+  const owner = "76561197960265999";
+  const claims = { sub: owner, aud: ["client"], exp: Math.floor(Date.now()/1000) + 3600 };
+  const env = {
+    GC_STEAM_ID: owner, STEAM_REFRESH_TOKEN: "test." + btoa(JSON.stringify(claims)) + ".test",
+    DB: { prepare: () => ({run: async () => ({}), bind: () => ({first: async () => ({steam64_id:id, bound_by:"1"})})}) }
+  } as unknown as Env;
+  const ws = new EventTarget();
+  const emit = (data: Uint8Array) => ws.dispatchEvent(new MessageEvent("message", {data}));
+  const empty = new Uint8Array();
+  const gc = (type:number, body:Uint8Array) => emit(packet(5453,empty,join(
+    num(1,730),num(2,type|0x80000000),bin(3,packet(type,empty,body)))));
+  Object.assign(ws, {
+    accept(){}, close(){},
+    send(data: Uint8Array) {
+      const {type}=unpack(data);
+      if(type===5514){
+        emit(packet(751,num(2,1),num(1,1)));
+        emit(packet(767,empty,bin(2,join(fixed(1,BigInt(id)),num(2,3)))));
+        gc(4004,empty);
+      }
+      if(type===5452) gc(9128,bin(2,join(num(1,15),bin(20,join(num(6,11),num(2,15432))))));
+    }
+  });
+  globalThis.fetch = async url => String(url).includes("ISteamDirectory")
+    ? Response.json({response:{serverlist:[{endpoint:"test.steamserver.net:443"}]}})
+    : Object.assign(new Response(),{webSocket:ws});
+  const panel = await steamPanel(env,"1","1");
+  assert.match(panel.content,/đã liên kết Steam/);
+  assert.doesNotMatch(panel.content,/kết bạn Steam|Leetify/);
 });

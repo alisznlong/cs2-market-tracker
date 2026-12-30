@@ -19,8 +19,9 @@ export function premier(body: Bytes, account: number) {
   return undefined;
 }
 
+type LivePremier = { rating: number; isFriend: boolean };
 const base = 76561197960265728n;
-export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_REFRESH_TOKEN): Promise<number | null> {
+export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_REFRESH_TOKEN): Promise<LivePremier | null> {
   if (!id || !/^7656119\d{10}$/.test(id) || BigInt(id) <= base || BigInt(id) > base + 4294967295n)
     return null;
   try {
@@ -48,10 +49,11 @@ export async function acceptSteamInvites(env: Env, token: string) {
 }
 
 // A null target is the scheduled friends-only login. Never launch game 730 there.
-export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void, steamAccount?: string): Promise<number | null> {
+export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void, steamAccount?: string): Promise<LivePremier | null> {
   const target = id === null ? null : BigInt(id);
   const manageFriends = owner.toString() === steamAccount;
   return new Promise(resolve => {
+    let isFriend = false;
     let done = false, session = 0, ready = false;
     let loggedIn = false, listed = false, requested = false;
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -66,7 +68,7 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
       clearTimeout(timeout);
       clearTimeout(grace);
       clearInterval(retry);
-      resolve(rating);
+      resolve(rating === null ? null : { rating, isFriend });
       try { ws.close(1000); } catch {}
     }
     function send(type: number, body: Bytes, job?: bigint) {
@@ -127,6 +129,7 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
         if (!list.numbers[1]) {
           listed = true;
           incoming.clear();
+          isFriend = false;
         }
         for (const entry of list.blobs[2] ?? []) {
           const friend = fields(entry);
@@ -134,6 +137,7 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
           const peer = view(friend.raw[1]).getBigUint64(0, true);
           if (peer <= base || peer > base + 4294967295n || peer === owner ||
               (target !== null && peer !== target)) continue;
+          if (peer === target) isFriend = friend.numbers[2] === 3;
           // Only RequestRecipient (2), never RequestInitiator (4) or suggested users.
           if (friend.numbers[2] === 2) incoming.add(peer);
           else {
@@ -144,8 +148,11 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
       } else if (type === 792 && manageFriends) {
         const response = fields(body);
         const raw = fields(head).raw[11] ?? response.raw[2];
-        if (raw?.length === 8 && waiting.delete(view(raw).getBigUint64(0, true)) && response.numbers[1] !== 1)
-          console.warn("Steam invite response", response.numbers[1]);
+        if (raw?.length !== 8) return;
+        const peer = view(raw).getBigUint64(0, true);
+        if (!waiting.delete(peer)) return;
+        if (response.numbers[1] !== 1) console.warn("Steam invite response", response.numbers[1]);
+        else if (peer === target) isFriend = true;
       } else if (type === 5453 && target !== null) {
         const envelope = fields(body);
         if (envelope.numbers[1] !== 730) return;

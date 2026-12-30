@@ -109,6 +109,7 @@ interface CsstCstracker {
 
 export interface PlayerLookupResult {
   livePremier: number | null;
+  gcFriend: boolean;
   steam64Id: string;
   summary: SteamPlayerSummary | null;
   bans: SteamPlayerBans | null;
@@ -333,7 +334,8 @@ export async function lookupSteamPlayer(
 
   return {
     steam64Id,
-    livePremier: liveRes.status === "fulfilled" ? liveRes.value : null,
+    livePremier: liveRes.status === "fulfilled" ? liveRes.value?.rating ?? null : null,
+    gcFriend: liveRes.status === "fulfilled" && !!liveRes.value?.isFriend,
     summary: summaryRes.status === "fulfilled" ? summaryRes.value : null,
     bans: bansRes.status === "fulfilled" ? bansRes.value : null,
     cs2Hours: hoursRes.status === "fulfilled" ? hoursRes.value : null,
@@ -391,6 +393,11 @@ function formatSusTag(sus?: string): string {
   if (sus === "red") return " 🔴";
   if (sus === "orange") return " 🟠";
   return "";
+}
+
+export function premierHint(gcSteamId: string | undefined, friendWithLiveRating: boolean) {
+  if (!gcSteamId || !/^7656119\d{10}$/.test(gcSteamId) || friendWithLiveRating) return "";
+  return `-# Để tra rank Premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/${gcSteamId}). Với tài khoản chưa kết bạn, bot sẽ lấy dữ liệu từ Leetify.`;
 }
 
 export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) {
@@ -466,9 +473,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
     );
   }
 
-  if (gcSteamId && /^7656119\d{10}$/.test(gcSteamId)) cs2Lines.push(
-    `-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/${gcSteamId})`,
-  );
+  const hint = premierHint(gcSteamId, result.gcFriend && (result.livePremier ?? 0) > 0);
+  if (hint) cs2Lines.push(hint);
 
   fields.push({
     name: "\u200b",

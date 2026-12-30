@@ -1,5 +1,7 @@
 import type { Env } from "./types.js";
-import { fetchSteamSummary, resolveSteam64Id } from "./steam.js";
+import { currentSession } from "./steam-renew.js";
+import { fetchLivePremier } from "./rank.js";
+import { fetchSteamSummary, resolveSteam64Id, premierHint } from "./steam.js";
 
 // Mirror migration 0003 for databases provisioned through the D1 Console.
 export const steamSchema = `CREATE TABLE IF NOT EXISTS steam_bindings (
@@ -140,9 +142,16 @@ export async function steamPanel(
     )
     .bind(target)
     .first<{ steam64_id: string; bound_by: string }>();
-  const status = row
+  let status = row
     ? `<@${target}> đã liên kết Steam \`${row.steam64_id}\`.`
     : `<@${target}> chưa liên kết Steam. Mọi người có thể xem hồ sơ sau khi liên kết.`;
+  if (env.GC_STEAM_ID) {
+    const live = row ? await currentSession(env)
+      .then(token => fetchLivePremier(row.steam64_id, env, token))
+      .catch(() => null) : null;
+    const hint = premierHint(env.GC_STEAM_ID, !!live?.isFriend && live.rating > 0);
+    if (hint) status += "\n" + hint;
+  }
   if (row && actor === target && row.bound_by !== actor)
     return message(
       note + status + "\nLiên kết do admin tạo. Hãy nhờ admin gỡ.",
