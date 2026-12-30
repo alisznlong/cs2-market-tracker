@@ -87,8 +87,17 @@ export function inventoryValue(env: Env, id: string) {
 }
 
 type Team = { game: string; name?: string; nickname?: string; members?: { user_id: string }[] };
-export type ProInfo = { nickname: string; team?: string; source?: string; path?: string };
-type Ranked = ProInfo & { faceit: string };
+export type ProInfo = { nickname: string; team?: string; liquipedia?: string; path?: string };
+type Ranked = ProInfo & { faceit: string; wikiTitle?: string; source?: string };
+
+function playerPage(row: Ranked) {
+  // Older KV entries only stored the permanent revision URL.
+  const title = row.wikiTitle || (row.source?.startsWith("https://liquipedia.net/counterstrike/index.php?")
+    ? new URL(row.source).searchParams.get("title") : null);
+  if (!title || !title.trim() || /[:#?]|^\.{1,2}$/.test(title.trim())) return;
+  const slug = encodeURIComponent(title.trim().replace(/ /g, "_")).replaceAll("(", "%28").replaceAll(")", "%29");
+  return "https://liquipedia.net/counterstrike/" + slug;
+}
 
 export async function proInfo(env: Env, verified: Verification | null,
   player?: { player_id: string; nickname: string }, id = verified?.steam_id): Promise<ProInfo | undefined> {
@@ -97,8 +106,8 @@ export async function proInfo(env: Env, verified: Verification | null,
   const bucket = await env.CATALOG_KV.get<Record<string, Ranked>>(proBucket(id), "json").catch(() => null);
   const ranked = bucket?.[id];
   if (ranked && player && ranked.faceit === player.player_id) {
-    const {nickname, team, path, source} = ranked;
-    return {nickname, team, path, source};
+    const {nickname, team, path} = ranked;
+    return {nickname, team, path, liquipedia: playerPage(ranked)};
   }
   if (!verified) return;
   const key = "steam:pro:v2:"+id;

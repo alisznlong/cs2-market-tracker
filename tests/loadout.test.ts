@@ -1323,4 +1323,15 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   result.pro = await proInfo(env,null,player,id);
   assert.match(buildSteamEmbed(result).description,/PROTAG.*\(X\) • Pro <:steam_blue:/);
   assert.doesNotMatch(buildSteamEmbed(result,undefined,id).description,/PROTAG|steam_blue/);
+  assert.doesNotMatch(buildSteamEmbed(result).description,/Valve|Liquipedia|CC BY-SA/);
+  for (const info of [
+    {wikiTitle:"Pro Tag (player)"},
+    {source:"https://liquipedia.net/counterstrike/index.php?title=Pro_Tag_%28player%29&oldid=123"},
+  ]) {
+    saved.set("steam:roster:v1:"+id.slice(-1),JSON.stringify({[id]:{nickname:"ProTag",faceit:"abc",path:"live/test.md",...info}}));
+    result.pro = await proInfo(env,null,player,id);
+    const description = buildSteamEmbed(result).description;
+    assert.ok(description.includes("-# [Liquipedia](https://liquipedia.net/counterstrike/Pro_Tag_%28player%29)"));
+    assert.doesNotMatch(description,/Valve|contributors|CC BY-SA|oldid/);
+  }
 });

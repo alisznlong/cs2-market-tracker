@@ -449,8 +449,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${team ? " (" + team + ")" : ""}${roleLabel}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
-    ...(pro?.path ? [`-# [Valve](https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/${pro.path})` +
-      (pro.source ? ` • [Liquipedia contributors](${pro.source}) ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/))` : "")] : []),
+    ...(pro?.liquipedia ? [`-# [Liquipedia](${pro.liquipedia})`] : []),
     "",
     `• Steam64: \`${steam64Id}\``,
   ];

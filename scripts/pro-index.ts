@@ -50,6 +50,7 @@ export async function buildProIndex() {
     if (source && !/^https:\/\/liquipedia\.net\/counterstrike\/index\.php\?title=[^\s()]+&oldid=\d+$/.test(source.url)) continue;
     buckets[Number(p.steamid64.slice(-1))][p.steamid64] = {
       nickname, team:roster[0], faceit, path, source:source?.url, notes:source?.notes,
+      wikiTitle: p.external_ids.liquipedia_title || p.external_ids.liquipedia,
     };
   }
   const count = buckets.reduce((n,b)=>n+Object.keys(b).length,0);
