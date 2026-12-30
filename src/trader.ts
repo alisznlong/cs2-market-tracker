@@ -31,7 +31,7 @@ function safeUrl(raw: string, domain: string) {
     if (url.hostname !== domain && url.hostname !== "www." + domain && !(domain === "facebook.com" && url.hostname === "m.facebook.com")) return;
     if (domain === "steamcommunity.com" && !/^\/(?:profiles\/\d{17}|id\/[\w-]+)\/?$/.test(url.pathname)) return;
     url.protocol = "https:";
-    return url.href;
+    return url.href.length <= 380 ? url.href : undefined;
   } catch { return; }
 }
 
@@ -91,15 +91,17 @@ export async function traderMessages(env: Env) {
   try {
     const { entries, at, stale } = await list(env);
     if (!entries.length) return [{content: "Danh sách trader hiện đang trống.", allowed_mentions}];
-    const heading = "# Danh sách trader\n\n" + (stale ? "⚠️ Chưa thể cập nhật, đang dùng bản lưu.\n" : "");
+    const contact = env.GC_DISCORD_OWNER_ID ? `<@${env.GC_DISCORD_OWNER_ID}>` : "@hilngberry";
+    const heading = `# Danh sách trader\n-# Trường hợp có nhu cầu bổ sung, đóng góp vui lòng liên hệ ${contact}.\n` +
+      (stale ? "⚠️ Chưa thể cập nhật, đang dùng bản lưu.\n" : "");
     // Keep the footer in the Markdown body for bold text and local Discord timestamps.
     const footer = `\n\n**Trader Chợ dời CS • đồng bộ lần cuối <t:${Math.floor(at / 1000)}:R> • <t:${Math.floor(Date.now() / 1000)}:f>**`;
     const budget = 4096 - heading.length - footer.length;
     const pages: string[] = [];
     let page = "";
     for (const entry of entries) {
-      if (page && page.length + entry.length + 2 > budget) { pages.push(page); page = ""; }
-      page += (page ? "\n\n" : "") + entry;
+      if (page && page.length + entry.length + 1 > budget) { pages.push(page); page = ""; }
+      page += (page ? "\n" : "") + entry;
     }
     pages.push(page);
     return pages.map(body => ({

@@ -203,7 +203,8 @@ async function fetchCs2Hours(
     response?: { games?: Array<{ appid: number; playtime_forever?: number }> };
   };
   const cs2 = data.response?.games?.find((g) => g.appid === 730);
-  if (!cs2 || typeof cs2.playtime_forever !== "number") return null;
+  if (!cs2 || typeof cs2.playtime_forever !== "number" || cs2.playtime_forever <= 0) return null;
+  if (cs2.playtime_forever < 60) return cs2.playtime_forever / 60;
   return Math.round(cs2.playtime_forever / 60);
 }
 
@@ -362,10 +363,10 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
   if (bans.EconomyBan && bans.EconomyBan !== "none") {
     flags.push(`Trade Ban (${bans.EconomyBan})`);
   }
-  if (flags.length === 0) return "Clean (Không có ban)";
+  if (flags.length === 0) return "✅Không có ban";
   const days =
     bans.DaysSinceLastBan > 0 ? ` — ${bans.DaysSinceLastBan} ngày trước` : "";
-  return `**${flags.join(", ")}**${days}`;
+  return `❌Có ban — **${flags.join(", ")}**${days}`;
 }
 
 const STEAM_EMOJI = "<:steam:1584448785218805881>";
@@ -408,7 +409,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
       (bans.VACBanned ||
         bans.NumberOfVACBans > 0 ||
         bans.NumberOfGameBans > 0 ||
-        bans.CommunityBanned),
+        bans.CommunityBanned ||
+        (bans.EconomyBan && bans.EconomyBan !== "none")),
   );
 
   const color = hasBan ? 0xef4444 : 0x22c55e;
@@ -429,16 +431,12 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
   if (summary?.timecreated) {
     const createdDate = new Date(summary.timecreated * 1000)
       .toISOString()
-      .slice(0, 10);
+      .slice(0, 10).split("-").reverse().join("/");
     steamLines.push(`• Ngày tạo: **${createdDate}**`);
   }
-  if (cs2Hours !== null) {
-    steamLines.push(
-      `• Giờ chơi CS2: **${cs2Hours.toLocaleString("en-US")} giờ**`,
-    );
-  } else if (summary?.communityvisibilitystate && summary.communityvisibilitystate !== 3) {
-    steamLines.push("• Giờ chơi CS2: *Private*");
-  }
+  const playtime = cs2Hours === null || cs2Hours <= 0 ? "đã ẩn"
+    : cs2Hours < 1 ? "dưới 1 giờ" : `${cs2Hours.toLocaleString("en-US")} giờ`;
+  steamLines.push(`• Giờ chơi CS2: **${playtime}**`);
   steamLines.push(`• Trạng thái: ${formatBanStatus(bans)}`, "\u200b");
 
   fields.push({
@@ -501,6 +499,9 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) 
     }
     if (line1Parts.length > 0) {
       ctLines.push(`• ${line1Parts.join(" | ")}`);
+    }
+    if (cstracker.trust_rating?.score != null) {
+      ctLines.push("-# Đây là điểm tin cậy do website tự đánh giá, không phải chỉ số Trust Factor trong game. Trust Factor không thể tra cứu chỉ số cụ thể.");
     }
 
     const line2Parts: string[] = [];

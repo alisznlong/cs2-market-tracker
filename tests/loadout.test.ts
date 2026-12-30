@@ -1051,7 +1051,7 @@ test("Trader messages split safely, cache and flag stale data when Sheets fails"
   const fetchOriginal = globalThis.fetch;
   t.after(()=>{globalThis.fetch=fetchOriginal;});
   let saved:any = null, calls = 0;
-  const env={TRADER_SHEET_ID:"test",CATALOG_KV:{
+  const env={TRADER_SHEET_ID:"test",GC_DISCORD_OWNER_ID:"101",CATALOG_KV:{
     get:async()=>saved, put:async(_key:string,value:string)=>{saved=JSON.parse(value);}
   }} as unknown as Env;
   const data="Tên,FB UID,Note\n"+Array.from({length:100},(_,i)=>"Test,"+(100000+i)+",@everyone").join("\n");
@@ -1062,7 +1062,8 @@ test("Trader messages split safely, cache and flag stale data when Sheets fails"
     assert.deepEqual(msg.allowed_mentions.parse,[]);
     assert.ok("embeds" in msg && msg.embeds[0].description.length<=4096);
     const description = msg.embeds[0].description;
-    assert.ok(description.startsWith("# Danh sách trader\n\n### Test • "));
+    assert.ok(description.startsWith("# Danh sách trader\n-# Trường hợp có nhu cầu bổ sung, đóng góp vui lòng liên hệ <@101>.\n### Test • "));
+    assert.doesNotMatch(description, /\n\n### /);
     assert.doesNotMatch(description, /Bấm vào tên|100 người/);
     assert.match(description, /\*\*Trader Chợ dời CS • đồng bộ lần cuối <t:\d+:R> • <t:\d+:f>\*\*$/);
   }
@@ -1070,6 +1071,8 @@ test("Trader messages split safely, cache and flag stale data when Sheets fails"
   const cached = await traderMessages(env);
   assert.ok(JSON.stringify(cached).includes(`<t:${Math.floor(saved.at / 1000)}:R>`));
   assert.equal(calls,1);
+  const fallback = await traderMessages({...env,GC_DISCORD_OWNER_ID:undefined});
+  assert.match(JSON.stringify(fallback), /liên hệ @hilngberry/);
   saved.at-=310000;
   globalThis.fetch=async()=>new Response("failed",{status:503});
   assert.match(JSON.stringify(await traderMessages(env)),/đang dùng bản lưu/);
@@ -1110,4 +1113,30 @@ test("Linked Steam panel hides the hint when Steam confirms friendship and GC re
   const panel = await steamPanel(env,"1","1");
   assert.match(panel.content,/đã liên kết Steam/);
   assert.doesNotMatch(panel.content,/kết bạn Steam|Leetify/);
+});
+
+test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const id = "76561197960265743";
+  for (const [minutes, label] of [[null,"đã ẩn"],[0,"đã ẩn"],[15,"dưới 1 giờ"],[120,"2 giờ"]] as const) {
+    globalThis.fetch = async url => String(url).includes("GetOwnedGames")
+      ? Response.json({response:{games:[{appid:730,playtime_forever:minutes}]}})
+      : new Response(null,{status:503});
+    const result = await lookupSteamPlayer(id, {STEAM_API_KEY:"test"} as Env);
+    result.summary = {steamid:id,personaname:"Test",profileurl:"",timecreated: Date.UTC(2020,1,9)/1000};
+    result.bans = {VACBanned:false,NumberOfVACBans:0,NumberOfGameBans:0,DaysSinceLastBan:0,EconomyBan:"none",CommunityBanned:false};
+    const fields = () => buildSteamEmbed(result).fields.map(f=>f.value).join("\n");
+    assert.ok(fields().includes(`Giờ chơi CS2: **${label}**`));
+    assert.ok(fields().includes("09/02/2020"));
+    assert.ok(fields().includes("✅Không có ban"));
+    assert.doesNotMatch(fields(),/Trust Factor/);
+    result.bans.NumberOfVACBans = 1;
+    result.bans.DaysSinceLastBan = 7;
+    result.cstracker = {trust_rating:{score:0}};
+    assert.match(fields(),/❌Có ban.*VAC \(1\).*7 ngày trước/);
+    assert.match(fields(),/Trust Score: \*\*0%\*\*\n-# Đây là điểm tin cậy.*Trust Factor/);
+    result.bans = null;
+    assert.match(fields(),/Trạng thái: Không rõ/);
+  }
 });
