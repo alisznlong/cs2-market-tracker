@@ -832,11 +832,11 @@ test("Premier uses the matching double slash and digits at every color boundary"
   const ids = new Set<string>();
   for (let tier = 0; tier <= 6; tier++) {
     for (const rating of [Math.max(1, tier * 5000), tier * 5000 + 1234, tier * 5000 + 4999, ...(tier === 6 ? [50000] : [])]) {
-      const decoded = formatPremierRating(rating).replace(/<:brp(\d)_(slash|\d):(\d{17,20})>/g, (_, color, glyph, id) => {
+      const decoded = formatPremierRating(rating).replace(/<:brs(\d)_(slash|\d):(\d{17,20})>/g, (_, color, glyph, id) => {
         assert.equal(Number(color), tier);
         return glyph === "slash" ? "//" : glyph;
       });
-      assert.equal(decoded, "//" + rating.toLocaleString("en-US"));
+      assert.equal(decoded, "//" + rating);
     }
     for (let digit = 0; digit < 10; digit++) {
       for (const [, id] of formatPremierRating(tier * 5000 + 100 + digit).matchAll(/:(\d{17,20})>/g)) ids.add(id);
