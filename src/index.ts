@@ -26,7 +26,7 @@ import {
   buildSteamEmbed,
   lookupSteamPlayer,
 } from "./steam.js";
-import { linkAction, steamModal, steamPanel, steamInputs, steamRequest } from "./steam-bindings.js";
+import { linkAction, steamModal, steamPanel, steamInputs, steamRequest, playerNotice } from "./steam-bindings.js";
 import {
   ITEM_TYPES,
   WEAR_FLOAT_RANGES,
@@ -330,7 +330,7 @@ async function handleBerryHelpCommand(
     "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at / CSStats / Leetify / cstracker.",
     "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **Faceit** & **Leetify**.",
     "• `/steam link` — Bấm **Liên kết Steam** để nhập tài khoản. Đã tự liên kết thì bấm **Gỡ liên kết Steam** để đổi.",
-    "• `/steam-me` xem hồ sơ của mình. `/steam user member:@user` xem hồ sơ người khác và ping người được chọn.",
+    "• `/steam-me` xem hồ sơ của mình. `/steam user member:@user` xem hồ sơ người khác. Tra bằng tên Discord hoặc ID Steam đã liên kết sẽ ping người được tra.",
     "• Điểm Premier ưu tiên CS2 GC (live), nếu không có thì dùng Leetify.",
     "• **Admin** dùng `/steam link user:@user` để liên kết hoặc gỡ giúp người khác.",
     "",
@@ -520,15 +520,13 @@ async function handleSteamCommand(
   interaction: DiscordInteraction,
   env: Env,
   input: ReturnType<typeof steamInputs>,
+  prepared?: Promise<Awaited<ReturnType<typeof steamRequest>>>,
+  lateNotice?: Promise<ReturnType<typeof steamInputs>["notice"]>,
 ): Promise<void> {
   try {
-    const request = await steamRequest(
-      env,
-      interaction.data?.name ?? "",
-      input.actor,
-      input.player,
-      input.user,
-    );
+    const request = await (prepared ?? steamRequest(
+      env, interaction.data?.name ?? "", input.actor, input.player, input.user,
+    ));
     if ("content" in request) {
       await editOriginalResponse(env, interaction.token, {
         content: input.notice ? input.notice.content + "\n" + request.content : request.content,
@@ -538,11 +536,14 @@ async function handleSteamCommand(
     }
 
     const result = await lookupSteamPlayer(request.steam64Id, env);
-    const embed = buildSteamEmbed(result);
+    const embed = buildSteamEmbed(result, env.GC_STEAM_ID);
 
     await editOriginalResponse(env, interaction.token, {
       embeds: [embed],
     });
+    // An edit to a deferred response cannot reliably trigger a notification.
+    const notice = await lateNotice;
+    if (notice) await sendFollowupMessage(env, interaction.token, notice, 1).catch(() => {});
   } catch {
     console.error("Steam request failed");
     await editOriginalResponse(env, interaction.token, {
@@ -669,7 +670,7 @@ export default {
     const panel = interaction.type === InteractionType.APPLICATION_COMMAND && command === "steam" && branch?.name === "link";
     const customId = interaction.data?.custom_id ?? "";
     if (customId.startsWith("gcqr:")) {
-      const action = renewalAction(actor, customId);
+      const action = renewalAction(actor, customId, env.GC_DISCORD_OWNER_ID);
       if (interaction.type !== InteractionType.MESSAGE_COMPONENT || !action || !env.STEAM_SESSION_KEY) {
         return jsonResponse({type: 4, data: {flags: 64, content: "Thao tác không khả dụng."}});
       }
@@ -753,7 +754,20 @@ export default {
       ["steam", "steam-me"].includes(command)
     ) {
       const input = steamInputs(command, interaction.member?.user?.id ?? interaction.user?.id ?? "", interaction.data?.options ?? []);
-      ctx.waitUntil(handleSteamCommand(interaction, env, input));
+      if (command === "steam" && input.player && !input.user) {
+        const request = steamRequest(env, command, input.actor, input.player, "")
+          .catch(() => ({content: "Không thể tra cứu Steam. Vui lòng thử lại sau."}));
+        const notice = request.then(r => "steam64Id" in r
+          ? playerNotice(env, input.actor, r.steam64Id) : undefined).catch(() => undefined);
+        // Leave enough time to acknowledge Discord when Steam vanity or D1 is slow.
+        const timeout = Symbol("slow lookup");
+        const early = await Promise.race([notice, new Promise<typeof timeout>(resolve =>
+          setTimeout(() => resolve(timeout), 1200))]);
+        if (early !== timeout) input.notice = early;
+        ctx.waitUntil(handleSteamCommand(interaction, env, input, request, early === timeout ? notice : undefined));
+      } else {
+        ctx.waitUntil(handleSteamCommand(interaction, env, input));
+      }
       // Send the mention on creation. The later embed edit does not ping again.
       if (input.notice) {
         return jsonResponse({

@@ -6,6 +6,7 @@ import { loadoutChoices, loadoutMessages, runLoadout } from "../src/loadout.js";
 import { ALL_COMMANDS } from "../src/commands.js";
 import {
   steamInputs,
+  playerNotice,
   steamPanel,
   steamModal,
   linkAction,
@@ -33,7 +34,7 @@ test("Steam branches expose one input and notify only the selected member", () =
   assert.equal(ping.user, "22");
   assert.equal(ping.player, "");
   assert.deepEqual(ping.notice?.allowed_mentions, { parse: [], users: ["22"] });
-  assert.match(ping.notice!.content, /<@22>.*<@11>/);
+  assert.equal(ping.notice!.content, "<@11> vừa đi stalk <@22> 👀");
   assert.equal(steamInputs("steam", "22", target).notice, undefined);
   const direct = steamInputs("steam", "11", [
     { name: "player", options: [{ name: "id", value: "berry" }] },
@@ -693,6 +694,17 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
     /Chưa xác nhận/,
   );
   assert.match((await run("1", "steam-bind", "berry")).content, /Đã liên kết/);
+  for (const player of [id, "berry", encodeFriendCode(id), "https://steamcommunity.com/id/berry"]) {
+    const resolved = await run("2", "steam", player);
+    assert.deepEqual(await playerNotice(env, "2", resolved.steam64Id), {
+      content: "<@2> vừa đi stalk <@1> 👀", allowed_mentions: {parse: [], users: ["1"]},
+    });
+  }
+  assert.equal(await playerNotice(env, "1", id), undefined);
+  assert.equal(await playerNotice(env, "2", other), undefined);
+  db.prepare("INSERT INTO steam_bindings VALUES ('3',?,'3')").run(id);
+  assert.equal(await playerNotice(env, "2", id), undefined);
+  db.exec("DELETE FROM steam_bindings WHERE discord_id='3'");
   assert.match((await run("1", "steam-bind", other)).content, /Đã có/);
   assert.deepEqual(await run("1", "steam-me"), { steam64Id: id });
   assert.deepEqual(await run("2", "steam", "", "1"), { steam64Id: id });
@@ -816,8 +828,8 @@ test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
 
 test("Steam friendship subtext follows commendations and remains visible without them", async () => {
   const profile = await lookupSteamPlayer("76561197960265743", {} as any);
-  const hint = "-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561198846792573)";
-  const lines = () => buildSteamEmbed(profile).fields.find(f => f.value.includes("Premier:"))!.value.split("\n");
+  const hint = "-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561197960265999)";
+  const lines = () => buildSteamEmbed(profile,"76561197960265999").fields.find(f => f.value.includes("Premier:"))!.value.split("\n");
   assert.equal(lines().at(-1), hint);
   profile.gc = { commendations: { friendly: 3, leader: 5, teaching: 7 } };
   const cs2 = lines();
@@ -852,10 +864,10 @@ test("Consecutive Steam lookups each start GC before Leetify despite the old glo
 import { checkExpiry, currentSession, renew, renewalAction, requiresLogin, sessionClaims } from "../src/steam-renew.js";
 
 test("Steam renewal is owner-only, deduplicated, encrypted and bound to the lookup account", async t => {
-  const owner = "1357518651208503387";
-  const friend = "995947610319896596";
-  assert.equal(renewalAction(friend, "gcqr:open"), null);
-  assert.equal(renewalAction(owner, "gcqr:open"), "open");
+  const owner = "101";
+  const friend = "202";
+  assert.equal(renewalAction(friend, "gcqr:open", owner), null);
+  assert.equal(renewalAction(owner, "gcqr:open", owner), "open");
   assert.equal(requiresLogin(27), true);
   assert.equal(requiresLogin(26), true);
   assert.equal(requiresLogin(50), false);
@@ -866,8 +878,9 @@ test("Steam renewal is owner-only, deduplicated, encrypted and bound to the look
   const make = (sub: string, seconds: number) => "test." + btoa(JSON.stringify({
     sub, aud:["client"], exp:Math.floor(Date.now()/1000) + seconds
   })) + ".test";
-  const account = "76561198846792573";
+  const account = "76561197960265999";
   const env = {
+    GC_DISCORD_OWNER_ID: owner, GC_STEAM_ID: account,
     STEAM_SESSION_KEY: btoa("1".repeat(32)), DISCORD_BOT_TOKEN: "test",
     STEAM_REFRESH_TOKEN: make(account, 3600), DISCORD_APPLICATION_ID:"123",
     DB: {
@@ -936,7 +949,7 @@ test("Steam renewal is owner-only, deduplicated, encrypted and bound to the look
 });
 
 import { fields, fixed, join, unpack, view } from "../src/steam-cm.js";
-import { steamAccount } from "../src/steam-renew.js";
+const steamAccount = "76561197960265999";
 
 test("Steam accepts only current incoming invites and waits before asking GC", async () => {
   const base = 76561197960265728n;
@@ -984,7 +997,7 @@ test("Steam accepts only current incoming invites and waits before asking GC", a
           gc(9128, bin(2,join(num(1,Number(BigInt(target!) - base)),bin(20,join(num(6,11),num(2,15432))))));
         }
       }
-    }) as any,"fake",owner,target);
+    }) as any,"fake",owner,target,undefined,steamAccount);
     assert.equal(result,target ? 15432 : null);
     assert.deepEqual(log, target === null ? [invite,base+43n,792,792] :
       target === invite.toString() ? [742,invite,792,5452] : [742,5452]);

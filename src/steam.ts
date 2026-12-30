@@ -393,7 +393,7 @@ function formatSusTag(sus?: string): string {
   return "";
 }
 
-export function buildSteamEmbed(result: PlayerLookupResult) {
+export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string) {
   const { steam64Id, summary, bans, cs2Hours, leetify, faceit, gc, cstracker } =
     result;
   const hasBan = Boolean(
@@ -466,8 +466,8 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
     );
   }
 
-  cs2Lines.push(
-    "-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/76561198846792573)",
+  if (gcSteamId && /^7656119\d{10}$/.test(gcSteamId)) cs2Lines.push(
+    `-# Để tra rank premier theo thời gian thực, vui lòng kết bạn Steam với tài khoản [này](https://steamcommunity.com/profiles/${gcSteamId})`,
   );
 
   fields.push({

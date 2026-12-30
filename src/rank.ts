@@ -1,7 +1,7 @@
 import type { Env } from "./types.js";
 
 import { bin, connect, fields, fixed, join, mask, num, packet, unpack, view, visitMulti } from "./steam-cm.js";
-import { notifyOwner, requiresLogin, sessionClaims, steamAccount } from "./steam-renew.js";
+import { notifyOwner, requiresLogin, sessionClaims } from "./steam-renew.js";
 export { bin, num, packet } from "./steam-cm.js";
 type Bytes = Uint8Array;
 
@@ -31,7 +31,7 @@ export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_R
     }
     const socket = await connect();
     let invalid = false;
-    const rating = await query(socket, token!, BigInt(claims.sub), id, () => { invalid = true; });
+    const rating = await query(socket, token!, BigInt(claims.sub), id, () => { invalid = true; }, env.GC_STEAM_ID);
     if (invalid) await notifyOwner(env, "invalid");
     return rating;
   } catch {
@@ -40,14 +40,15 @@ export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_R
 }
 
 export async function acceptSteamInvites(env: Env, token: string) {
-  if (sessionClaims(token)?.sub !== steamAccount) return;
+  const steamAccount = env.GC_STEAM_ID;
+  if (!steamAccount || sessionClaims(token)?.sub !== steamAccount) return;
   let invalid = false;
-  await query(await connect(), token, BigInt(steamAccount), null, () => { invalid = true; });
+  await query(await connect(), token, BigInt(steamAccount), null, () => { invalid = true; }, env.GC_STEAM_ID);
   if (invalid) await notifyOwner(env, "invalid");
 }
 
 // A null target is the scheduled friends-only login. Never launch game 730 there.
-export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void): Promise<number | null> {
+export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void, steamAccount?: string): Promise<number | null> {
   const target = id === null ? null : BigInt(id);
   const manageFriends = owner.toString() === steamAccount;
   return new Promise(resolve => {

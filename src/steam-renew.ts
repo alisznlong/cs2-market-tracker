@@ -1,8 +1,6 @@
 import type { Env } from "./types.js";
 import { beginQR, pollQR } from "./steam-qr.js";
 
-const owner = "1357518651208503387";
-export const steamAccount = "76561198846792573";
 const api = "https://discord.com/api/v10";
 const day = 86400000;
 
@@ -20,8 +18,8 @@ export function sessionClaims(token?: string) {
   } catch { return null; }
 }
 
-export function validRenewal(token: string) {
-  return sessionClaims(token)?.sub === steamAccount;
+export function validRenewal(token: string, account: string) {
+  return !!account && sessionClaims(token)?.sub === account;
 }
 
 async function storage(env: Env) {
@@ -59,7 +57,8 @@ const open = button("open", "Mở QR Steam");
 const row = (...buttons: ReturnType<typeof button>[]) => [{ type: 1, components: buttons }];
 
 export async function notifyOwner(env: Env, reason: "invalid" | "soon") {
-  if (!env.DISCORD_BOT_TOKEN || !env.STEAM_SESSION_KEY) return;
+  const owner = env.GC_DISCORD_OWNER_ID;
+  if (!owner || !/^\d+$/.test(owner) || !env.DISCORD_BOT_TOKEN || !env.STEAM_SESSION_KEY) return;
   const db = await storage(env);
   const now = Date.now();
   const lock = await db.prepare(`INSERT INTO steam_renewal VALUES ('notice', ?, ?)
@@ -99,16 +98,17 @@ export async function checkExpiry(env: Env) {
   return claims ? token : undefined;
 }
 
-export function renewalAction(actor: string, customId: string) {
-  if (actor !== owner) return null;
+export function renewalAction(actor: string, customId: string, owner?: string) {
+  if (!owner || actor !== owner) return null;
   if (customId === "gcqr:open") return "open";
   return /^gcqr:check:[a-f0-9-]{36}$/.test(customId) ? customId.slice(11) : null;
 }
 
 export async function renew(env: Env, actor: string, customId: string, interactionToken: string,
   steam = { beginQR, pollQR }) {
-  const action = renewalAction(actor, customId);
-  if (!action || !env.STEAM_SESSION_KEY) return;
+  const action = renewalAction(actor, customId, env.GC_DISCORD_OWNER_ID);
+  const steamAccount = env.GC_STEAM_ID;
+  if (!action || !steamAccount || !env.STEAM_SESSION_KEY) return;
   const url = api + "/webhooks/" + env.DISCORD_APPLICATION_ID + "/" + interactionToken + "/messages/@original";
   async function edit(content: string, components = row(open), image?: Blob) {
     const form = new FormData();
@@ -144,7 +144,7 @@ export async function renew(env: Env, actor: string, customId: string, interacti
         body:JSON.stringify({content:"Steam chưa xác nhận. Hãy kiểm tra Steam Guard rồi bấm **Đã duyệt** lại."})});
       return;
     }
-    if (!validRenewal(token)) return await edit("Sai tài khoản Steam hoặc phiên không hợp lệ. Phiên cũ được giữ nguyên.");
+    if (!validRenewal(token, steamAccount)) return await edit("Sai tài khoản Steam hoặc phiên không hợp lệ. Phiên cũ được giữ nguyên.");
     const encrypted = await seal(env, "active", token);
     const result = await db.batch([
       db.prepare(`INSERT OR REPLACE INTO steam_renewal SELECT 'active', ?, ?

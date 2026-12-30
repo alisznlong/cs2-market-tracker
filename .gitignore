@@ -3,7 +3,18 @@ node_modules/
 dist/
 .dev.vars
 .env
+.env.*
+.dev.vars.*
+*.dpapi.json
+*.pem
+*.key
+*.bin
+*.sqlite*
+*production*.sql
+/EXPORT/
+/Guide preview/
 .local-secrets/
+/PROJECT_DOCUMENTATION/
 /[Ss][Ee][Cc][Rr][Ee][Tt].[Mm][Dd]*
 catalog.generated.json
 CONTEXT_EXPORT.md

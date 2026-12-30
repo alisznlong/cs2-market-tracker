@@ -33,18 +33,25 @@ export function steamInputs(command: string, actor: string, options: Option[]) {
       ? get("member")
       : ""
     : get("user");
-  const notice =
-    command === "steam" &&
-    !player &&
-    user !== actor &&
-    /^\d+$/.test(actor) &&
-    /^\d+$/.test(user)
-      ? {
-          content: `<@${user}>, <@${actor}> vừa tra hồ sơ Steam của bạn.`,
-          allowed_mentions: { parse: [], users: [user] },
-        }
-      : undefined;
+  const notice = command === "steam" && !player ? steamNotice(actor, user) : undefined;
   return { actor, player, user, notice };
+}
+
+function steamNotice(actor: string, user: string) {
+  if (actor === user || !/^\d+$/.test(actor) || !/^\d+$/.test(user)) return;
+  return {
+    content: `<@${actor}> vừa đi stalk <@${user}> 👀`,
+    allowed_mentions: { parse: [], users: [user] },
+  };
+}
+
+export async function playerNotice(env: Env, actor: string, steam64: string) {
+  // Multiple Discord accounts can bind the same Steam ID. Never guess a recipient.
+  const db = await bindings(env.DB);
+  const match = await db.prepare(
+    "SELECT MIN(discord_id) AS recipient FROM steam_bindings WHERE steam64_id=? HAVING COUNT(*)=1",
+  ).bind(steam64).first<{recipient: string}>();
+  return match ? steamNotice(actor, match.recipient) : undefined;
 }
 
 function canManage(env: Env, actor: string, target: string) {
