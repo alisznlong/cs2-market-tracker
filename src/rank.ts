@@ -1,5 +1,4 @@
 import type { Env } from "./types.js";
-import { resolveSteam64Id } from "./steam.js";
 
 // Minimal protobuf wire types used by Steam CM and CS2 GC.
 type Bytes = Uint8Array;
@@ -96,43 +95,40 @@ async function connect() {
   throw Error("CM");
 }
 
-const missing = "Chưa có phiên Steam cho /rank. Quản trị viên cần cấp phiên bằng QR.";
 const base = 76561197960265728n;
-export async function rankReply(input: string, env: Env) {
+export async function fetchLivePremier(id: string, env: Env): Promise<number | null> {
   const token = env.STEAM_REFRESH_TOKEN;
-  if (!token) return { content: missing };
-  const id = await resolveSteam64Id(input, env.STEAM_API_KEY ?? "").catch(() => null);
+  if (!token) return null;
   if (!id || !/^7656119\d{10}$/.test(id) || BigInt(id) <= base || BigInt(id) > base + 4294967295n)
-    return { content: "Không tìm thấy Steam64, vanity hoặc friend code này." };
+    return null;
   try {
     const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
     if (!/^7656119\d{10}$/.test(claims.sub) || !claims.aud?.includes("client") || claims.exp <= Date.now()/1000)
-      return { content: missing };
+      return null;
     // Best-effort cooldown across invocations. No cached ratings.
     const key = "rank:cooldown";
     if (Number(await env.CATALOG_KV.get(key)) > Date.now())
-      return { content: "Đang tra Premier. Vui lòng thử lại sau 30 giây." };
+      return null;
     await env.CATALOG_KV.put(key, String(Date.now()+30000), { expirationTtl: 60 });
     const socket = await connect();
-    return { content: await query(socket, token, BigInt(claims.sub), id) };
+    return await query(socket, token, BigInt(claims.sub), id);
   } catch {
-    return { content: "Không mở được phiên Steam CM. Vui lòng kiểm tra kết nối và phiên Steam." };
+    return null;
   }
 }
 
-export function query(ws: WebSocket, token: string, owner: bigint, id: string): Promise<string> {
+export function query(ws: WebSocket, token: string, owner: bigint, id: string): Promise<number | null> {
   const account = Number(BigInt(id) - base);
   return new Promise(resolve => {
     let done = false, session = 0, ready = false;
     let retry: ReturnType<typeof setInterval> | undefined;
-    let reason = "Steam chưa phản hồi đăng nhập.";
-    const timeout = setTimeout(() => finish(reason), 15000);
-    function finish(message: string) {
+    const timeout = setTimeout(() => finish(null), 15000);
+    function finish(rating: number | null) {
       if (done) return;
       done = true;
       clearTimeout(timeout);
       clearInterval(retry);
-      resolve(message);
+      resolve(rating);
       try { ws.close(1000); } catch {}
     }
     function send(type: number, body: Bytes) {
@@ -165,13 +161,12 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string): 
         }
       } else if (type === 751) {
         const code = fields(body).numbers[1];
-        if (code !== 1) return finish("Steam từ chối phiên đăng nhập (EResult " + code + ").");
+        if (code !== 1) return finish(null);
         session = fields(head).numbers[2];
-        reason = "Đã đăng nhập Steam nhưng CS2 GC chưa sẵn sàng.";
         send(742, bin(1, fixed(2, 730n)));
         retry = setInterval(() => {
           try { gc(4006, join(num(1, 2000244), num(3, 0), num(4, 0), num(9, 0))); }
-          catch { finish(reason); }
+          catch { finish(null); }
         }, 1800);
       } else if (type === 5453) {
         const envelope = fields(body);
@@ -182,26 +177,24 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string): 
         if (msg.type === 4004 && !ready) {
           ready = true;
           clearInterval(retry);
-          reason = "GC chưa trả hồ sơ. Kiểm tra người chơi đã kết bạn với tài khoản tra cứu và đang mở CS2.";
           gc(9127, join(num(3, account), num(4, 32)));
         } else if (msg.type === 9128 && ready) {
           const rating = premier(msg.body, account);
           if (rating === undefined) return;
-          const label = rating ? "**" + rating.toLocaleString("en-US") + "**" : "GC không cung cấp điểm Premier";
-          finish("### Premier • " + label + "\n[" + id + "](https://steamcommunity.com/profiles/" + id + ") • CS2 GC • <t:" + Math.floor(Date.now()/1000) + ":T>");
+          finish(rating);
         }
-      } else if (type === 757) finish("Steam đã ngắt phiên tra cứu.");
+      } else if (type === 757) finish(null);
     }
     let queue = Promise.resolve();
     ws.addEventListener("message", e => {
-      queue = queue.then(() => receive(new Uint8Array(e.data as ArrayBuffer))).catch(() => finish("Không đọc được phản hồi Steam GC."));
+      queue = queue.then(() => receive(new Uint8Array(e.data as ArrayBuffer))).catch(() => finish(null));
     });
-    ws.addEventListener("error", () => finish(reason));
-    ws.addEventListener("close", () => finish(reason));
+    ws.addEventListener("error", () => finish(null));
+    ws.addEventListener("close", () => finish(null));
     try {
       ws.accept();
       send(9805, num(1, 65580));
       send(5514, join(num(1, 65580), bin(6, new TextEncoder().encode("english")), num(7, 20), num(8, 1), num(102, 1), bin(108, new TextEncoder().encode(token))));
-    } catch { finish(reason); }
+    } catch { finish(null); }
   });
 }

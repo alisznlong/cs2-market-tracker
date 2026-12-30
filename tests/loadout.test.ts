@@ -170,7 +170,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     globalThis.fetch = original;
   });
   globalThis.fetch = async () => Response.json({}, { status: 503 });
-  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 12);
+  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 11);
   assert.ok(!ALL_COMMANDS.some((c) => /^steam-(un)?bind$/.test(c.name)));
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   await run("1", "add", { query: "nonexistent" });
@@ -744,7 +744,7 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
   );
 });
 
-import { bin, num, packet, premier, query, rankReply } from "../src/rank.js";
+import { bin, num, packet, premier, query, fetchLivePremier } from "../src/rank.js";
 import { gzipSync } from "node:zlib";
 
 test("Premier matches account and rank type only", async () => {
@@ -754,8 +754,8 @@ test("Premier matches account and rank type only", async () => {
   assert.equal(premier(entry(15,6,18), 15), null);
   assert.equal(premier(entry(15,11,0), 15), null);
   assert.equal(premier(Buffer.concat([entry(14,11,20000),entry(15,11,15432)]), 15), 15432);
-  assert.match((await rankReply("test", {} as any)).content, /QR/);
-  assert.equal(ALL_COMMANDS.find(c => c.name === "rank")?.options[0].name, "player");
+  assert.equal(await fetchLivePremier("76561197960265743", {} as any), null);
+  assert.ok(!ALL_COMMANDS.some(c => String(c.name) === "rank"));
 });
 
 test("Steam CM login, game, welcome, profile and cleanup", async () => {
@@ -792,7 +792,24 @@ test("Steam CM login, game, welcome, profile and cleanup", async () => {
         gc(9128,bin(2,Buffer.concat([num(1,15),bin(20,Buffer.concat([num(6,11),num(2,15432)]))])));
     }
   }) as any, "fake", 76561197960265729n,"76561197960265743");
-  assert.match(await result, /15,432/);
+  assert.equal(await result, 15432);
   assert.deepEqual(sent,[9805,5514,742,5452,5452]);
   assert.ok(closed);
+});
+
+import { buildSteamEmbed, lookupSteamPlayer } from "../src/steam.js";
+
+test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
+  const profile = await lookupSteamPlayer("76561197960265743", {} as any);
+  const line = () => buildSteamEmbed(profile).fields.flatMap(f => f.value.split("\n")).filter(s => s.includes("Premier:"));
+  const missing = ["• Premier: Unknown (chưa đăng kí hoặc private Leetify)"];
+  assert.deepEqual(line(), missing);
+  profile.leetify = { ranks: { premier: null } };
+  assert.deepEqual(line(), missing);
+  profile.leetify = { ranks: { premier: 12345 } };
+  assert.deepEqual(line(), ["• Premier: **12,345** (Leetify)"]);
+  profile.livePremier = 15432;
+  assert.deepEqual(line(), ["• Premier: **15,432** (live)"]);
+  profile.leetify = null;
+  assert.deepEqual(line(), ["• Premier: **15,432** (live)"]);
 });

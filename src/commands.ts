@@ -259,11 +259,6 @@ export const LOADOUT_CUSTOM_SET_COMMAND = {
 };
 
 export const ALL_COMMANDS = [
-  {
-    name: "rank",
-    description: "Tra điểm Premier từ CS2 GC (thử nghiệm)",
-    options: [{ ...steamPlayer, required: true }],
-  },
   LOADOUT_CUSTOM_COMMAND,
   LOADOUT_CUSTOM_SET_COMMAND,
   LOADOUT_COMMAND,

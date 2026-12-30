@@ -1,3 +1,4 @@
+import { fetchLivePremier } from "./rank.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
 import type { Env } from "./types.js";
 
@@ -106,6 +107,7 @@ interface CsstCstracker {
 }
 
 export interface PlayerLookupResult {
+  livePremier: number | null;
   steam64Id: string;
   summary: SteamPlayerSummary | null;
   bans: SteamPlayerBans | null;
@@ -295,7 +297,7 @@ export async function lookupSteamPlayer(
   steam64Id: string,
   env: Env,
 ): Promise<PlayerLookupResult> {
-  const [summaryRes, bansRes, hoursRes, leetifyRes, faceitRes, gcRes, cstrackerRes] =
+  const [summaryRes, bansRes, hoursRes, leetifyRes, faceitRes, gcRes, cstrackerRes, liveRes] =
     await Promise.allSettled([
       env.STEAM_API_KEY
         ? fetchSteamSummary(steam64Id, env.STEAM_API_KEY)
@@ -318,6 +320,7 @@ export async function lookupSteamPlayer(
       env.CSSTAT_API_KEY
         ? fetchCsstCstracker(steam64Id, env.CSSTAT_API_KEY)
         : Promise.resolve({ data: null, status: 0 }),
+      fetchLivePremier(steam64Id, env),
     ]);
 
   const ctResult =
@@ -327,6 +330,7 @@ export async function lookupSteamPlayer(
 
   return {
     steam64Id,
+    livePremier: liveRes.status === "fulfilled" ? liveRes.value : null,
     summary: summaryRes.status === "fulfilled" ? summaryRes.value : null,
     bans: bansRes.status === "fulfilled" ? bansRes.value : null,
     cs2Hours: hoursRes.status === "fulfilled" ? hoursRes.value : null,
@@ -435,12 +439,12 @@ export function buildSteamEmbed(result: PlayerLookupResult) {
 
   // 2. CS2 + CSTracker (2 cột ngang hàng)
   const cs2Lines: string[] = [`${CS2_EMOJI} **CS2**`];
-  if (leetify?.ranks?.premier != null) {
-    cs2Lines.push(
-      `• Premier: **${leetify.ranks.premier.toLocaleString("en-US")}**`,
-    );
+  const rating = result.livePremier ?? leetify?.ranks?.premier;
+  if (rating != null && Number.isFinite(rating) && rating > 0) {
+    const source = result.livePremier != null ? "live" : "Leetify";
+    cs2Lines.push(`• Premier: **${rating.toLocaleString("en-US")}** (${source})`);
   } else {
-    cs2Lines.push("• Premier: *N/A*");
+    cs2Lines.push("• Premier: Unknown (chưa đăng kí hoặc private Leetify)");
   }
   cs2Lines.push(`• Friend code: \`${friendCode}\``);
   if (gc?.player_level != null) {
