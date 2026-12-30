@@ -425,12 +425,21 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   // 1. Steam info
   const friendCode = encodeFriendCode(steam64Id);
-  const linkName = playerName.replace(/\s+/g, " ").trim()
+  const linkName = playerName.replace(/\s+/g, " ").trim().toUpperCase()
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
   const ownerLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}` : "";
+  const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
+    (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
+  const links = [
+    `[csst.at](https://csst.at/profile/${steam64Id})`,
+    `[CSStats](https://csstats.gg/player/${steam64Id})`,
+    `[Leetify](https://leetify.com/app/profile/${steam64Id})`,
+    `[cstracker](https://cstracker.gg/players/${steam64Id})`,
+  ];
+  if (faceitUrl) links.unshift(`[Faceit](${faceitUrl})`);
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **Steam Profile** • [${linkName}](${profileUrl})${ownerLabel}`,
-    `[Steam](${profileUrl}) • [csst.at](https://csst.at/profile/${steam64Id}) • [CSStats](https://csstats.gg/player/${steam64Id}) • [Leetify](https://leetify.com/app/profile/${steam64Id}) • [cstracker](https://cstracker.gg/players/${steam64Id})`,
+    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${ownerLabel}`,
+    links.join(" • "),
     "",
     `• Steam64: \`${steam64Id}\``,
   ];
@@ -583,12 +592,9 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   });
 
   // 3. Faceit info
-  if (faceit?.player) {
+  if (faceit?.player && faceitUrl) {
     const cs2 = faceit.player.games?.cs2;
     const lt = faceit.stats?.lifetime;
-    const faceitUrl = faceit.player.faceit_url
-      ? faceit.player.faceit_url.replace("{lang}", "en")
-      : `https://www.faceit.com/en/players/${faceit.player.nickname}`;
 
     const faceitLines: string[] = [
       `${FACEIT_EMOJI} **Faceit:** [${faceit.player.nickname}](${faceitUrl})`,

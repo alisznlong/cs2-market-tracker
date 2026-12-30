@@ -1136,16 +1136,28 @@ test("Steam links the name inline and badges only the configured profile", async
   const other = "76561197960265999";
   const result = await lookupSteamPlayer(id, {} as Env);
   const url = "https://steamcommunity.com/id/example/";
-  result.summary = { steamid: id, personaname: "[CS] A_B", profileurl: url };
+  result.summary = { steamid: id, personaname: "[cs] a_b", profileurl: url };
   const normal = buildSteamEmbed(result, id, other);
   assert.ok(!("title" in normal) && !("url" in normal));
-  const heading = `<:steam:1584448785218805881> **Steam Profile** • [\\[CS\\] A\\_B](${url})`;
+  const heading = `<:steam:1584448785218805881> **[\\[CS\\] A\\_B](${url})**`;
   assert.equal(normal.description.split("\n")[0], heading);
   assert.doesNotMatch(buildSteamEmbed(result).description, /Bot owner|steam_owner_gold/);
   const owner = buildSteamEmbed(result, other, id);
   assert.equal(owner.description.split("\n")[0], heading + " • Bot owner <:steam_owner_gold:1587942401744441508>");
   result.summary = null;
   assert.ok(buildSteamEmbed(result).description.includes(`[${id}](https://steamcommunity.com/profiles/${id})`));
+});
+
+test("Steam shows Faceit first only for a linked player, even without stats", async () => {
+  const id = "76561197960265743";
+  const result = await lookupSteamPlayer(id, {} as Env);
+  const links = () => buildSteamEmbed(result).description.split("\n")[1];
+  const base = `[csst.at](https://csst.at/profile/${id}) • [CSStats](https://csstats.gg/player/${id}) • [Leetify](https://leetify.com/app/profile/${id}) • [cstracker](https://cstracker.gg/players/${id})`;
+  assert.equal(links(), base);
+  result.faceit = { player: { player_id: "test", nickname: "Berry" }, stats: null };
+  assert.equal(links(), `[Faceit](https://www.faceit.com/en/players/Berry) • ${base}`);
+  result.faceit.player.faceit_url = "https://www.faceit.com/{lang}/players/Custom";
+  assert.equal(links(), `[Faceit](https://www.faceit.com/en/players/Custom) • ${base}`);
 });
 
 test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer", async t => {
