@@ -44,7 +44,12 @@ export function traderRows(text: string) {
     const get = (key: string) => row[columns.indexOf(key)] || "";
     const name = get("tên"), uid = get("fb uid");
     if (!name || !/^\d{5,25}$/.test(uid)) continue;
-    const links = [`**[${clean(name.slice(0,100))}](https://www.facebook.com/${uid})**`];
+    const note = get("note");
+    const fb = safeUrl(note, "facebook.com");
+    const label = fb ? `[${fb.replace(/^https?:\/\/(www\.)?/, "")}](${fb})` : clean(note.slice(0,250));
+    const heading = `### ${clean(name.slice(0,100))} • [facebook.com/${uid}](https://facebook.com/${uid})` +
+      (label ? " • " + label : "");
+    const links: string[] = [];
     const legit = safeUrl(get("link check legit cd"), "facebook.com");
     if (legit) links.push(`[Check legit](${legit})`);
     for (let n = 1; n <= 5; n++) {
@@ -52,9 +57,7 @@ export function traderRows(text: string) {
       const steam = safeUrl(get(label.toLowerCase()), "steamcommunity.com");
       if (steam) links.push(`[${label}](${steam})`);
     }
-    const note = get("note");
-    const fb = safeUrl(note, "facebook.com");
-    const entry = links.join(" • ") + (note ? "\n↳ " + (fb ? `[Facebook khác](${fb})` : clean(note.slice(0,250))) : "");
+    const entry = heading + (links.length ? "\n" + links.join(" • ") : "");
     if (entry.length <= 3900) entries.push(entry);
   }
   return entries;
@@ -66,7 +69,7 @@ const ttl = 300000;
 async function list(env: Env) {
   const id = env.TRADER_SHEET_ID;
   if (!id || !/^[\w-]+$/.test(id)) throw Error("Missing sheet");
-  const key = "trader:list:v1";
+  const key = "trader:list:v2";
   const saved = await env.CATALOG_KV.get<Snapshot>(key, "json").catch(() => null);
   if (saved && Date.now() - saved.at < ttl) return { ...saved, stale: false };
   try {
@@ -88,21 +91,22 @@ export async function traderMessages(env: Env) {
   try {
     const { entries, at, stale } = await list(env);
     if (!entries.length) return [{content: "Danh sách trader hiện đang trống.", allowed_mentions}];
+    const heading = "# Danh sách trader\n\n" + (stale ? "⚠️ Chưa thể cập nhật, đang dùng bản lưu.\n" : "");
+    // Keep the footer in the Markdown body for bold text and local Discord timestamps.
+    const footer = `\n\n**Trader Chợ dời CS • đồng bộ lần cuối <t:${Math.floor(at / 1000)}:R> • <t:${Math.floor(Date.now() / 1000)}:f>**`;
+    const budget = 4096 - heading.length - footer.length;
     const pages: string[] = [];
     let page = "";
     for (const entry of entries) {
-      if (page && page.length + entry.length + 2 > 3900) { pages.push(page); page = ""; }
+      if (page && page.length + entry.length + 2 > budget) { pages.push(page); page = ""; }
       page += (page ? "\n\n" : "") + entry;
     }
     pages.push(page);
-    return pages.map((body, i) => ({
+    return pages.map(body => ({
       allowed_mentions,
       embeds: [{
-        title: `Danh sách trader • ${entries.length} người` + (pages.length > 1 ? ` (${i+1}/${pages.length})` : ""),
-        description: (stale ? "⚠️ Chưa thể cập nhật, đang dùng bản lưu.\n" : "") +
-          "Bấm vào tên để mở Facebook. Nhớ kiểm tra đúng tài khoản trước khi giao dịch nhé!\n\n" + body,
+        description: heading + body + footer,
         color: 0xf59e0b,
-        footer: { text: "Chợ dời • Lần đồng bộ" }, timestamp: new Date(at).toISOString(),
       }],
     }));
   } catch {

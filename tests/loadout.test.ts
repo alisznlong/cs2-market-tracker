@@ -1026,8 +1026,10 @@ test("Trader CSV handles quoted notes, optional contacts and safe links", () => 
     'Second,234567,https://facebook.com.invalid/link,facebook.com/654321,https://evil.example/,\nMissing,,,,,';
   const entries = traderRows(csv);
   assert.equal(entries.length,2);
-  assert.match(entries[0], /Check legit.*Steam 5.*\n↳ A, "B" C/);
-  assert.match(entries[1], /Facebook khác/);
+  assert.equal(entries[0].split("\n")[0], '### Test • [facebook.com/123456](https://facebook.com/123456) • A, "B" C');
+  assert.match(entries[0], /\n\[Check legit\].*Steam 5/);
+  assert.ok(entries[1].endsWith(" • [facebook.com/654321](https://facebook.com/654321)"));
+  assert.deepEqual(traderRows("Tên,FB UID\nTest,123456"), ["### Test • [facebook.com/123456](https://facebook.com/123456)"]);
   assert.doesNotMatch(entries[1], /invalid|evil/);
   assert.throws(() => traderRows("<html>Sign in</html>"));
   assert.equal(ALL_COMMANDS.filter(c=>c.name==="trader").length,1);
@@ -1049,8 +1051,14 @@ test("Trader messages split safely, cache and flag stale data when Sheets fails"
   for(const msg of messages){
     assert.deepEqual(msg.allowed_mentions.parse,[]);
     assert.ok("embeds" in msg && msg.embeds[0].description.length<=4096);
+    const description = msg.embeds[0].description;
+    assert.ok(description.startsWith("# Danh sách trader\n\n### Test • "));
+    assert.doesNotMatch(description, /Bấm vào tên|100 người/);
+    assert.match(description, /\*\*Trader Chợ dời CS • đồng bộ lần cuối <t:\d+:R> • <t:\d+:f>\*\*$/);
   }
-  await traderMessages(env);
+  saved.at -= 120000;
+  const cached = await traderMessages(env);
+  assert.ok(JSON.stringify(cached).includes(`<t:${Math.floor(saved.at / 1000)}:R>`));
   assert.equal(calls,1);
   saved.at-=310000;
   globalThis.fetch=async()=>new Response("failed",{status:503});
