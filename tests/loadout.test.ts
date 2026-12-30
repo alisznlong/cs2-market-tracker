@@ -12,6 +12,7 @@ import {
   linkAction,
   steamRequest,
   steamSchema,
+  steamUnique,
 } from "../src/steam-bindings.js";
 import { encodeFriendCode } from "../src/friendcode.js";
 import { STEAM_COMMAND } from "../src/commands.js";
@@ -664,6 +665,7 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
   } as unknown as Env;
   const migration = readFileSync("migrations/0003_steam_bindings.sql", "utf8");
   assert.equal(migration.trim().replaceAll("\r", ""), steamSchema);
+  assert.equal(readFileSync("migrations/0004_unique_steam.sql", "utf8").trim(), steamUnique);
   globalThis.fetch = async (url) => {
     const u = new URL(String(url));
     if (u.pathname.includes("ResolveVanityURL"))
@@ -702,9 +704,11 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
   }
   assert.equal(await playerNotice(env, "1", id), undefined);
   assert.equal(await playerNotice(env, "2", other), undefined);
-  db.prepare("INSERT INTO steam_bindings VALUES ('3',?,'3')").run(id);
-  assert.equal(await playerNotice(env, "2", id), undefined);
-  db.exec("DELETE FROM steam_bindings WHERE discord_id='3'");
+  assert.throws(() => db.prepare("INSERT INTO steam_bindings VALUES ('3',?,'3')").run(id), /UNIQUE/);
+  for (const player of [id, "berry", encodeFriendCode(id), "https://steamcommunity.com/profiles/"+id]) {
+    assert.match((await run("2", "steam-bind", player)).content, /Discord khác/);
+  }
+  assert.match((await run("101", "steam-bind", id, "2")).content, /Discord khác/);
   assert.match((await run("1", "steam-bind", other)).content, /Đã có/);
   assert.deepEqual(await run("1", "steam-me"), { steam64Id: id });
   assert.deepEqual(await run("2", "steam", "", "1"), { steam64Id: id });
@@ -754,6 +758,15 @@ test("Steam profiles, self-service, admin permissions and D1 initialization", as
     button(await steamPanel(env, "202", "1", "remove", "", id))?.style,
     3,
   );
+  const race = await Promise.all([run("1","steam-bind",id),run("2","steam-bind",encodeFriendCode(id))]);
+  assert.equal(race.filter(r => r.content?.includes("Đã liên kết")).length, 1);
+  assert.equal(race.filter(r => r.content?.includes("Discord khác")).length, 1);
+  db.exec("DROP INDEX steam_bindings_unique_steam64");
+  db.prepare("INSERT INTO steam_bindings VALUES ('3',?,'3')").run(id);
+  const legacy = {...env, DB: {...env.DB} as D1Database};
+  assert.equal(await playerNotice(legacy,"4",id), undefined);
+  assert.match((await steamRequest(legacy,"steam-bind","4",encodeFriendCode(id),"") as any).content, /Discord khác/);
+  assert.equal(db.prepare("SELECT count(*) n FROM steam_bindings WHERE steam64_id=?").get(id)?.n,2);
 });
 
 import { bin, num, packet, premier, query, fetchLivePremier } from "../src/rank.js";

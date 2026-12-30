@@ -7,10 +7,18 @@ export const steamSchema = `CREATE TABLE IF NOT EXISTS steam_bindings (
   steam64_id TEXT NOT NULL,
   bound_by TEXT NOT NULL
 );`;
+export const steamUnique = "CREATE UNIQUE INDEX IF NOT EXISTS steam_bindings_unique_steam64 ON steam_bindings(steam64_id);";
 const initialized = new WeakSet<D1Database>();
 async function bindings(db: D1Database) {
   if (!initialized.has(db)) {
     await db.prepare(steamSchema).run();
+    try {
+      await db.prepare(steamUnique).run();
+    } catch (error) {
+      // Pre-existing duplicates must remain accessible for manual unlinking.
+      if (!/UNIQUE constraint failed: steam_bindings\.steam64_id/i.test(String(error))) throw error;
+      console.warn("Duplicate Steam bindings need review. Guarded inserts remain active.");
+    }
     initialized.add(db);
   }
   return db;
@@ -236,15 +244,23 @@ export async function steamRequest(
   const db = await bindings(env.DB);
   const result = await db
     .prepare(
-      "INSERT INTO steam_bindings(discord_id,steam64_id,bound_by) VALUES (?,?,?) ON CONFLICT(discord_id) DO NOTHING",
+      `INSERT INTO steam_bindings(discord_id,steam64_id,bound_by)
+       SELECT ?, ?, ? WHERE NOT EXISTS
+         (SELECT 1 FROM steam_bindings WHERE steam64_id=?)
+       ON CONFLICT DO NOTHING`,
     )
-    .bind(target, steam64Id, actor)
+    .bind(target, steam64Id, actor, steam64Id)
     .run();
-  if (!result.meta.changes)
+  if (!result.meta.changes) {
+    const claimed = await db.prepare(
+      "SELECT 1 FROM steam_bindings WHERE steam64_id=? AND discord_id<>? LIMIT 1",
+    ).bind(steam64Id, target).first();
+    if (claimed) return { content: "Tài khoản Steam này đã được liên kết với một tài khoản Discord khác." };
     return {
       content:
         "Đã có liên kết Steam. Hãy gỡ liên kết cũ bằng `/steam link` trước khi đổi.",
     };
+  }
   return {
     content: `Đã liên kết <@${target}> với https://steamcommunity.com/profiles/${steam64Id}. Mọi người có thể xem bằng \`/steam user member:@user\`.`,
   };

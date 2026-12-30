@@ -63,10 +63,10 @@ Nếu bạn muốn lọc theo nhóm hoặc xem toàn bộ skin của một vũ k
 Kiểm tra nhanh hồ sơ CS2 của bất kỳ người chơi nào bằng 1 lệnh duy nhất:
 
 ```text
-/steam https://steamcommunity.com/id/officials1mple
-/steam officials1mple
-/steam 76561198034202275
-/steam A4DJY-RYNE
+/steam player id:https://steamcommunity.com/id/officials1mple
+/steam player id:officials1mple
+/steam player id:76561198034202275
+/steam player id:A4DJY-RYNE
 ```
 
 **Hỗ trợ mọi kiểu nhập:**
@@ -79,3 +79,21 @@ Kiểm tra nhanh hồ sơ CS2 của bất kỳ người chơi nào bằng 1 lệ
 - **Steam Profile**: Steam64 ID, Friend code, ngày tạo tài khoản, giờ chơi CS2, tình trạng VAC / Game Ban / Trade Ban, link nhanh sang Steam, CSStats, Leetify.
 - **Faceit CS2**: Nickname, Level, Elo, Region, số trận, Winrate, K/D, HS%.
 - **Premier & Leetify**: Premier Rating, Leetify Rating, Winrate, Aim / Positioning / Utility, HS%, Time to Damage.
+
+### Liên kết và thông báo
+
+- Dùng `/steam link` để liên kết hoặc gỡ tài khoản. Mỗi Discord liên kết với một Steam và mỗi Steam chỉ liên kết với một Discord. Steam64, vanity, URL và friend code cùng trỏ về một hồ sơ được tính là cùng tài khoản. Liên kết không chứng minh quyền sở hữu Steam.
+- Dùng `/steam-me` để xem hồ sơ của bạn. Khi xem người khác qua `/steam user member:@user` hoặc `/steam player id:...` với một liên kết duy nhất, bot hiển thị **@B vừa đi stalk @A 👀**. Chỉ A được ping. Không tự ping khi tra bản thân.
+- Điểm Premier ưu tiên CS2 GC, sau đó là Leetify. Tài khoản tra cứu tự duyệt lời mời đến khi tra người gửi và theo lịch 5 phút.
+
+## 4. Loadout và cẩm nang
+
+- `/loadout add` tự tạo bộ cá nhân khi thêm món đầu tiên. Dùng `/loadout view`, `edit`, `remove` hoặc `delete` để quản lý. Xem bộ người khác bằng `/loadout-view`.
+- `/loadout-custom` xem bộ đặt tên. Chỉ admin dùng `/loadout-custom-set`.
+- `/guide` mở hướng dẫn CS2 và Steam. `/chodoi` lấy link cộng đồng. `/berry-help` liệt kê ví dụ và alias.
+
+## Ghi chú cho người phát triển
+
+TypeScript chạy trên Cloudflare Workers. Xem src/index.ts cho HTTP interaction và cron, src/commands.ts cho schema lệnh, src/steam-bindings.ts cho quyền liên kết và thông báo. KV lưu catalog. D1 lưu bộ vật phẩm, liên kết và trạng thái gia hạn Steam. Thư mục migrations chứa cấu trúc dữ liệu. Trước 0004 cần kiểm tra trùng steam64_id, giữ nguyên bản ghi cũ để chủ tài khoản xử lý. Không chạy lại 0002 trên dữ liệu đã gộp.
+
+Dùng Node 22, npm install, npm run typecheck, npm test và npx wrangler deploy --dry-run. Workflow main kiểm thử rồi deploy Worker và đăng ký lệnh. Cấu hình các tên trong Env tại src/types.ts bằng Workers Secrets, cấu hình CI bằng GitHub Actions Secrets. Không commit khóa, token, bản sao D1, tài liệu vận hành riêng hoặc dữ liệu người dùng.
