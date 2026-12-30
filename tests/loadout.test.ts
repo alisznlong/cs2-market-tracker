@@ -828,21 +828,19 @@ test("Steam CM login, game, welcome, profile and cleanup", async () => {
 import { buildSteamEmbed, lookupSteamPlayer } from "../src/steam.js";
 import { formatPremierRating } from "../src/premier.js";
 
-test("Premier uses the matching double slash and digits at every color boundary", () => {
-  const ids = new Set<string>();
-  for (let tier = 0; tier <= 6; tier++) {
-    for (const rating of [Math.max(1, tier * 5000), tier * 5000 + 1234, tier * 5000 + 4999, ...(tier === 6 ? [50000] : [])]) {
-      const decoded = formatPremierRating(rating).replace(/<:brs(\d)_(slash|\d):(\d{17,20})>/g, (_, color, glyph, id) => {
-        assert.equal(Number(color), tier);
-        return glyph === "slash" ? "//" : glyph;
-      });
-      assert.equal(decoded, "//" + rating);
-    }
-    for (let digit = 0; digit < 10; digit++) {
-      for (const [, id] of formatPremierRating(tier * 5000 + 100 + digit).matchAll(/:(\d{17,20})>/g)) ids.add(id);
-    }
+test("Premier keeps all digits in compact pairs after the matching double slash", () => {
+  for (let rating = 1; rating <= 50000; rating++) {
+    const tier = Math.min(6, Math.floor(rating / 5000));
+    const expected = [`brs${tier}_slash`, ...String(rating).match(/\d{1,2}/g)!.map(pair => `brd${tier}_${pair}`)];
+    const rendered = formatPremierRating(rating);
+    const names: string[] = [];
+    const leftover = rendered.replace(/<:(\w+):\d{17,20}>/g, (_, name) => {
+      names.push(name);
+      return "";
+    });
+    assert.equal(leftover, "");
+    assert.deepEqual(names, expected);
   }
-  assert.equal(ids.size, 77);
 });
 
 test("Steam Premier prefers live GC, then Leetify, then Unknown", async () => {
