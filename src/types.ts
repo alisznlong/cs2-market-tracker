@@ -6,6 +6,8 @@ export interface Env {
   DISCORD_APPLICATION_ID: string;
   STEAM_API_KEY?: string;
   STEAM_REFRESH_TOKEN?: string;
+  STEAM_SESSION_KEY?: string;
+  DISCORD_BOT_TOKEN?: string;
   LEETIFY_API_KEY?: string;
   FACEIT_API_KEY?: string;
   CSSTAT_API_KEY?: string;

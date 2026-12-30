@@ -1,4 +1,5 @@
 import { fetchLivePremier } from "./rank.js";
+import { currentSession } from "./steam-renew.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
 import type { Env } from "./types.js";
 
@@ -298,9 +299,10 @@ export async function lookupSteamPlayer(
   env: Env,
 ): Promise<PlayerLookupResult> {
   // Start GC first. Leetify also supplies independent profile stats.
+  const token = await currentSession(env).catch(() => env.STEAM_REFRESH_TOKEN);
   const [liveRes, summaryRes, bansRes, hoursRes, leetifyRes, faceitRes, gcRes, cstrackerRes] =
     await Promise.allSettled([
-      fetchLivePremier(steam64Id, env),
+      fetchLivePremier(steam64Id, env, token),
       env.STEAM_API_KEY
         ? fetchSteamSummary(steam64Id, env.STEAM_API_KEY)
         : Promise.resolve(null),

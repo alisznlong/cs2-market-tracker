@@ -1,69 +1,9 @@
 import type { Env } from "./types.js";
 
-// Minimal protobuf wire types used by Steam CM and CS2 GC.
+import { bin, connect, fields, fixed, join, mask, num, packet, unpack, view, visitMulti } from "./steam-cm.js";
+import { notifyOwner, requiresLogin, sessionClaims } from "./steam-renew.js";
+export { bin, num, packet } from "./steam-cm.js";
 type Bytes = Uint8Array;
-const join = (...parts: Bytes[]) => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let offset = 0;
-  for (const p of parts) { out.set(p, offset); offset += p.length; }
-  return out;
-};
-function uint(n: number) {
-  const bytes = [];
-  for (n >>>= 0; n >= 128; n >>>= 7) bytes.push((n & 127) | 128);
-  return Uint8Array.of(...bytes, n);
-}
-export const num = (k: number, n: number) => join(uint(k * 8), uint(n));
-export const bin = (k: number, b: Bytes) => join(uint(k * 8 + 2), uint(b.length), b);
-const fixed = (k: number, n: bigint) => {
-  const b = new Uint8Array(8);
-  new DataView(b.buffer).setBigUint64(0, n, true);
-  return join(uint(k * 8 + 1), b);
-};
-const view = (b: Bytes) => new DataView(b.buffer, b.byteOffset, b.length);
-function fields(b: Bytes) {
-  let i = 0;
-  const read = () => {
-    let n = 0;
-    for (let shift = 0; shift < 70 && i < b.length; shift += 7) {
-      const v = b[i++];
-      if (shift < 32) n |= (v & 127) << shift;
-      if (v < 128) return n >>> 0;
-    }
-    throw Error("varint");
-  };
-  const numbers: Record<number, number> = {};
-  const blobs: Record<number, Bytes[]> = {};
-  while (i < b.length) {
-    const tag = read(), key = tag >>> 3;
-    switch (tag & 7) {
-      case 0: numbers[key] = read(); break;
-      case 1: i += 8; break;
-      case 2: {
-        const len = read();
-        (blobs[key] ??= []).push(b.subarray(i, i + len));
-        i += len;
-        break;
-      }
-      case 5: i += 4; break;
-      default: throw Error("wire");
-    }
-    if (i > b.length) throw Error("length");
-  }
-  return { numbers, blobs };
-}
-const mask = 0x80000000;
-export function packet(type: number, head: Bytes, body: Bytes) {
-  const prefix = new Uint8Array(8);
-  view(prefix).setUint32(0, type | mask, true);
-  view(prefix).setUint32(4, head.length, true);
-  return join(prefix, head, body);
-}
-function unpack(b: Bytes) {
-  const end = 8 + view(b).getUint32(4, true);
-  if (end > b.length) throw Error("header");
-  return { type: view(b).getUint32(0, true) & ~mask, head: b.subarray(8, end), body: b.subarray(end) };
-}
 
 // 9128 PlayersProfile -> MatchmakingGC2ClientHello -> PlayerRankingInfo.
 export function premier(body: Bytes, account: number) {
@@ -79,40 +19,27 @@ export function premier(body: Bytes, account: number) {
   return undefined;
 }
 
-async function connect() {
-  const res = await fetch("https://api.steampowered.com/ISteamDirectory/GetCMListForConnect/v1/?cmtype=websockets&cellid=0", {
-    signal: AbortSignal.timeout(3500),
-  });
-  const list = (await res.json<{response:{serverlist:{endpoint:string}[]}}>()).response.serverlist;
-  // Only send a Steam credential to a TLS Steam CM. Never follow redirects.
-  const hosts = list.filter(s => /^[a-z0-9-]+\.steamserver\.net:443$/i.test(s.endpoint));
-  for (const { endpoint } of hosts.slice(0, 2)) {
-    const reply = await fetch("https://" + endpoint + "/cmsocket/", {
-      headers: { Upgrade: "websocket" }, redirect: "manual", signal: AbortSignal.timeout(3500),
-    }).catch(() => null);
-    if (reply?.webSocket) return reply.webSocket;
-  }
-  throw Error("CM");
-}
-
 const base = 76561197960265728n;
-export async function fetchLivePremier(id: string, env: Env): Promise<number | null> {
-  const token = env.STEAM_REFRESH_TOKEN;
-  if (!token) return null;
+export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_REFRESH_TOKEN): Promise<number | null> {
   if (!id || !/^7656119\d{10}$/.test(id) || BigInt(id) <= base || BigInt(id) > base + 4294967295n)
     return null;
   try {
-    const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    if (!/^7656119\d{10}$/.test(claims.sub) || !claims.aud?.includes("client") || claims.exp <= Date.now()/1000)
+    const claims = sessionClaims(token);
+    if (!claims) {
+      await notifyOwner(env, "invalid");
       return null;
+    }
     const socket = await connect();
-    return await query(socket, token, BigInt(claims.sub), id);
+    let invalid = false;
+    const rating = await query(socket, token!, BigInt(claims.sub), id, () => { invalid = true; });
+    if (invalid) await notifyOwner(env, "invalid");
+    return rating;
   } catch {
     return null;
   }
 }
 
-export function query(ws: WebSocket, token: string, owner: bigint, id: string): Promise<number | null> {
+export function query(ws: WebSocket, token: string, owner: bigint, id: string, rejected?: () => void): Promise<number | null> {
   const account = Number(BigInt(id) - base);
   return new Promise(resolve => {
     let done = false, session = 0, ready = false;
@@ -141,21 +68,10 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string): 
       if (!(wireType & mask) || ![1, 751, 5453, 757].includes(wireType & ~mask)) return;
       const {type, head, body} = unpack(bytes);
       if (type === 1) {
-        const multi = fields(body);
-        let data = multi.blobs[2][0];
-        if (multi.numbers[1]) {
-          if (multi.numbers[1] > 4000000) throw Error("multi");
-          const stream = new Response(data.slice().buffer).body!.pipeThrough(new DecompressionStream("gzip"));
-          data = new Uint8Array(await new Response(stream).arrayBuffer());
-        }
-        for (let i = 0; i < data.length && !done;) {
-          const len = view(data).getUint32(i, true);
-          i += 4;
-          await receive(data.subarray(i, i+len), depth+1);
-          i += len;
-        }
+        await visitMulti(body, b => receive(b, depth + 1));
       } else if (type === 751) {
         const code = fields(body).numbers[1];
+        if (requiresLogin(code)) rejected?.();
         if (code !== 1) return finish(null);
         session = fields(head).numbers[2];
         send(742, bin(1, fixed(2, 730n)));
@@ -178,7 +94,10 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string): 
           if (rating === undefined) return;
           finish(rating);
         }
-      } else if (type === 757) finish(null);
+      } else if (type === 757) {
+        if (requiresLogin(fields(body).numbers[1])) rejected?.();
+        finish(null);
+      }
     }
     let queue = Promise.resolve();
     ws.addEventListener("message", e => {

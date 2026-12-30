@@ -12,6 +12,7 @@
     "register:commands": "tsx scripts/register-commands.ts"
   },
   "dependencies": {
+    "qrcode-generator": "2.0.4",
     "discord-interactions": "^4.1.0"
   },
   "devDependencies": {

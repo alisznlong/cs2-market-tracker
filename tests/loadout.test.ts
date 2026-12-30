@@ -848,3 +848,89 @@ test("Consecutive Steam lookups each start GC before Leetify despite the old glo
     assert.ok(buildSteamEmbed(profile).fields.some(f => f.value.includes("Premier: **12,345** (Leetify)")));
   }
 });
+
+import { checkExpiry, currentSession, renew, renewalAction, requiresLogin, sessionClaims } from "../src/steam-renew.js";
+
+test("Steam renewal is owner-only, deduplicated, encrypted and bound to the lookup account", async t => {
+  const owner = "1357518651208503387";
+  const friend = "995947610319896596";
+  assert.equal(renewalAction(friend, "gcqr:open"), null);
+  assert.equal(renewalAction(owner, "gcqr:open"), "open");
+  assert.equal(requiresLogin(27), true);
+  assert.equal(requiresLogin(26), true);
+  assert.equal(requiresLogin(50), false);
+  assert.equal(requiresLogin(3), false);
+  const db = new DatabaseSync(":memory:");
+  const original = globalThis.fetch;
+  t.after(() => { db.close(); globalThis.fetch = original; });
+  const make = (sub: string, seconds: number) => "test." + btoa(JSON.stringify({
+    sub, aud:["client"], exp:Math.floor(Date.now()/1000) + seconds
+  })) + ".test";
+  const account = "76561198846792573";
+  const env = {
+    STEAM_SESSION_KEY: btoa("1".repeat(32)), DISCORD_BOT_TOKEN: "test",
+    STEAM_REFRESH_TOKEN: make(account, 3600), DISCORD_APPLICATION_ID:"123",
+    DB: {
+      prepare(sql: string) {
+        const stmt = db.prepare(sql);
+        let args: any[] = [];
+        return {
+          bind(...params: any[]) { args = params; return this; },
+          first() { return stmt.get(...args); },
+          run() { return {meta: stmt.run(...args)}; }
+        };
+      },
+      batch(statements: any[]) { return statements.map(s=>s.run()); }
+    }
+  } as unknown as Env;
+  let messages = 0;
+  let check = "";
+  let edits = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/users/@me/channels")) {
+      assert.deepEqual(JSON.parse(String(init?.body)), {recipient_id:owner});
+      return Response.json({id:"private"});
+    }
+    if (String(url).endsWith("/channels/private/messages")) {
+      messages++;
+      return Response.json({id:"message"});
+    }
+    assert.ok(String(url).endsWith("/webhooks/123/token/messages/@original"));
+    edits++;
+    const body = JSON.parse(String((init?.body as FormData).get("payload_json")));
+    if (body.attachments.length) check = body.components[0].components[0].custom_id;
+    return Response.json({});
+  };
+  await checkExpiry(env);
+  await checkExpiry(env);
+  assert.equal(messages, 1);
+  env.STEAM_REFRESH_TOKEN = make(account, -1);
+  assert.equal(sessionClaims(env.STEAM_REFRESH_TOKEN), null);
+  await checkExpiry(env);
+  assert.equal(messages, 2);
+  let next = make("76561197960265743", 90000);
+  const steam = {
+    async beginQR() { return { image: new Blob(["qr"]), poll: "private-poll" }; },
+    async pollQR(poll: string) { assert.equal(poll, "private-poll"); return next; }
+  };
+  const click = (actor: string, id: string) => renew(env,actor,id,"token",steam);
+  await click(friend,"gcqr:open");
+  assert.equal(edits,0);
+  await click(owner,"gcqr:open");
+  assert.ok(check.startsWith("gcqr:check:"));
+  assert.ok(!JSON.stringify(db.prepare("SELECT * FROM steam_renewal").all()).includes("private-poll"));
+  await click(friend,check);
+  assert.equal(edits,1);
+  await click(owner,check);
+  assert.equal(await currentSession(env),env.STEAM_REFRESH_TOKEN);
+  await click(owner,"gcqr:open");
+  next = make(account,90000);
+  await click(owner,check);
+  assert.equal(await currentSession(env),next);
+  const records = db.prepare("SELECT * FROM steam_renewal").all();
+  assert.equal(records.length,1);
+  assert.equal(records[0].name,"active");
+  assert.notEqual(records[0].value,next);
+  await checkExpiry(env);
+  assert.equal(messages,2);
+});

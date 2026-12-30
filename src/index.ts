@@ -13,6 +13,7 @@ import {
 } from "./catalog.js";
 import { checkPattern, marketMatches, marketPattern, patternChoices, withPattern } from "./patterns.js";
 import { GUIDES } from "./guides.js";
+import { checkExpiry, renew, renewalAction } from "./steam-renew.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
   buildAllVariantsEmbed,
@@ -617,6 +618,10 @@ async function handleMarketCommand(
 }
 
 export default {
+  async scheduled(_event: ScheduledController, env: Env) {
+    await checkExpiry(env);
+  },
+
   async fetch(
     request: Request,
     env: Env,
@@ -661,6 +666,16 @@ export default {
     const branch = interaction.data?.options?.[0];
     const panel = interaction.type === InteractionType.APPLICATION_COMMAND && command === "steam" && branch?.name === "link";
     const customId = interaction.data?.custom_id ?? "";
+    if (customId.startsWith("gcqr:")) {
+      const action = renewalAction(actor, customId);
+      if (interaction.type !== InteractionType.MESSAGE_COMPONENT || !action || !env.STEAM_SESSION_KEY) {
+        return jsonResponse({type: 4, data: {flags: 64, content: "Thao tác không khả dụng."}});
+      }
+      ctx.waitUntil(renew(env, actor, customId, interaction.token));
+      return jsonResponse(action === "open"
+        ? {type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE, data: {flags: 64}}
+        : {type: InteractionResponseType.DEFERRED_UPDATE_MESSAGE});
+    }
     if (panel || customId.startsWith("steam:")) {
       const action = panel
         ? {action:"view", target:getOptionValue(branch?.options,"user") || actor, expected:undefined}
