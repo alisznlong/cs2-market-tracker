@@ -172,7 +172,7 @@ test("loadout ownership, autocomplete, prices, partial data and cascade", async 
     globalThis.fetch = original;
   });
   globalThis.fetch = async () => Response.json({}, { status: 503 });
-  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 11);
+  assert.equal(new Set(ALL_COMMANDS.map((c) => c.name)).size, 12);
   assert.ok(!ALL_COMMANDS.some((c) => /^steam-(un)?bind$/.test(c.name)));
   assert.match((await run("2", "public", { user: "1" })).content, /chưa tạo/);
   await run("1", "add", { query: "nonexistent" });
@@ -1015,4 +1015,46 @@ test("Steam accepts only current incoming invites and waits before asking GC", a
     assert.deepEqual(log, target === null ? [invite,base+43n,792,792] :
       target === invite.toString() ? [742,invite,792,5452] : [742,5452]);
   }
+});
+
+import { traderMessages, traderRows } from "../src/trader.js";
+import { GUIDES } from "../src/guides.js";
+
+test("Trader CSV handles quoted notes, optional contacts and safe links", () => {
+  const csv = 'Tên,FB UID,Link check legit CD,Note,Steam,Steam 5\r\n' +
+    'Test,123456,https://facebook.com/groups/test,"A, ""B""\nC",https://steamcommunity.com/id/test,https://steamcommunity.com/id/fifth\r\n' +
+    'Second,234567,https://facebook.com.invalid/link,facebook.com/654321,https://evil.example/,\nMissing,,,,,';
+  const entries = traderRows(csv);
+  assert.equal(entries.length,2);
+  assert.match(entries[0], /Check legit.*Steam 5.*\n↳ A, "B" C/);
+  assert.match(entries[1], /Facebook khác/);
+  assert.doesNotMatch(entries[1], /invalid|evil/);
+  assert.throws(() => traderRows("<html>Sign in</html>"));
+  assert.equal(ALL_COMMANDS.filter(c=>c.name==="trader").length,1);
+  assert.equal(Object.values(GUIDES).filter(g=>g.chunks.join("").includes("/trader")).length,4);
+  assert.doesNotMatch(JSON.stringify(GUIDES), /facebook\.com\/\d+|facebook\.com\/groups\/\d+\/user\/\d+/i);
+});
+
+test("Trader messages split safely, cache and flag stale data when Sheets fails", async t => {
+  const fetchOriginal = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=fetchOriginal;});
+  let saved:any = null, calls = 0;
+  const env={TRADER_SHEET_ID:"test",CATALOG_KV:{
+    get:async()=>saved, put:async(_key:string,value:string)=>{saved=JSON.parse(value);}
+  }} as unknown as Env;
+  const data="Tên,FB UID,Note\n"+Array.from({length:100},(_,i)=>"Test,"+(100000+i)+",@everyone").join("\n");
+  globalThis.fetch=async()=>{calls++;return new Response(data,{headers:{"Content-Type":"text/csv"}})};
+  const messages=await traderMessages(env);
+  assert.ok(messages.length>1);
+  for(const msg of messages){
+    assert.deepEqual(msg.allowed_mentions.parse,[]);
+    assert.ok("embeds" in msg && msg.embeds[0].description.length<=4096);
+  }
+  await traderMessages(env);
+  assert.equal(calls,1);
+  saved.at-=310000;
+  globalThis.fetch=async()=>new Response("failed",{status:503});
+  assert.match(JSON.stringify(await traderMessages(env)),/đang dùng bản lưu/);
+  saved=null;
+  assert.match(JSON.stringify(await traderMessages(env)),/Chưa tải được/);
 });

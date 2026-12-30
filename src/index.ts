@@ -12,6 +12,7 @@ import {
   getItemsByType,
 } from "./catalog.js";
 import { checkPattern, marketMatches, marketPattern, patternChoices, withPattern } from "./patterns.js";
+import { traderMessages } from "./trader.js";
 import { GUIDES } from "./guides.js";
 import { checkExpiry, renew, renewalAction } from "./steam-renew.js";
 import { acceptSteamInvites } from "./rank.js";
@@ -353,7 +354,8 @@ async function handleBerryHelpCommand(
     "• `/loadout-custom-set name:panda query:ak redline ft` — Thêm AK Redline FT vào bộ.",
     "• Chọn `action:edit` để đổi món, `action:remove` để bỏ món hoặc `action:delete confirm:true` để xóa cả bộ.",
     "",
-    "### 7. Link Group Chợ dời chuẩn — `/chodoi`",
+    "### 7. Trader & Link Group Chợ dời chuẩn — `/chodoi`",
+    "• `/trader` — Xem danh sách trader, link Facebook, Steam và bài check legit trong Chợ dời.",
     "Hiển thị link chính và link cố định của **VN-CS:GO Chợ dời** và **VN-CS2 Chợ dời (dự phòng)** để tránh vào nhầm group giả mạo.",
   ].join("\n");
 
@@ -666,6 +668,13 @@ export default {
 
     const command = interaction.data?.name ?? "";
     const actor = interaction.member?.user?.id ?? interaction.user?.id ?? "";
+    if (interaction.type === InteractionType.APPLICATION_COMMAND && command === "trader") {
+      ctx.waitUntil(traderMessages(env).then(async ([first, ...more]) => {
+        await editOriginalResponse(env, interaction.token, first);
+        for (const message of more) await sendFollowupMessage(env, interaction.token, message, 2);
+      }));
+      return jsonResponse({ type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE });
+    }
     const branch = interaction.data?.options?.[0];
     const panel = interaction.type === InteractionType.APPLICATION_COMMAND && command === "steam" && branch?.name === "link";
     const customId = interaction.data?.custom_id ?? "";

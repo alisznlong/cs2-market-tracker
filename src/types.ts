@@ -4,6 +4,7 @@ export interface Env {
   LOADOUT_ADMIN_IDS?: string;
   DISCORD_PUBLIC_KEY: string;
   DISCORD_APPLICATION_ID: string;
+  TRADER_SHEET_ID?: string;
   STEAM_API_KEY?: string;
   STEAM_REFRESH_TOKEN?: string;
   GC_STEAM_ID?: string;

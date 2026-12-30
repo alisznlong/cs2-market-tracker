@@ -113,6 +113,11 @@ export const BERRY_HELP_COMMAND = {
   description: "Xem hướng dẫn sử dụng các lệnh của bot",
 } as const;
 
+export const TRADER_COMMAND = {
+  name: "trader",
+  description: "Xem danh sách trader, Facebook, Steam và bài check legit Chợ dời",
+} as const;
+
 export const CHODOI_COMMAND = {
   name: "chodoi",
   description: "Hiển thị link Chợ dời CS",
@@ -269,5 +274,6 @@ export const ALL_COMMANDS = [
   STEAM_ME_COMMAND,
   BERRY_HELP_COMMAND,
   CHODOI_COMMAND,
+  TRADER_COMMAND,
   GUIDE_COMMAND,
 ] as const;
