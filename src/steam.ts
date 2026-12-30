@@ -420,7 +420,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   const color = hasBan ? 0xef4444 : 0x22c55e;
   const verified = verification?.steam_id === steam64Id && steam64Id !== ownerSteamId ? verification : null;
-  const pro = verified?.role === "Pro" || verified?.role === "Semi-pro" ? result.pro : undefined;
+  const pro = steam64Id !== ownerSteamId && (!verified || verified.role === "Pro" || verified.role === "Semi-pro")
+    ? result.pro : undefined;
   const playerName =
     pro?.nickname || verified?.display_name || summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
   const profileUrl =
@@ -434,7 +435,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
   const team = pro?.team?.replace(/\s+/g, " ").trim().replace(/[\\[\]*_`~|<>]/g, "\\$&");
   const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
-    : verified ? ` • ${verified.role} ${badge(verified.role)}` : "";
+    : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro?.path ? ` • Pro ${badge("Pro")}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
     (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
   const links = [
@@ -448,6 +449,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${team ? " (" + team + ")" : ""}${roleLabel}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
+    ...(pro?.path ? [`-# [Valve](https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/${pro.path})` +
+      (pro.source ? ` • [Liquipedia contributors](${pro.source}) ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/))` : "")] : []),
     "",
     `• Steam64: \`${steam64Id}\``,
   ];

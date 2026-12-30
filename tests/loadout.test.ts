@@ -1276,7 +1276,7 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
     const url = new URL(String(input));
     if (url.host === "open.faceit.com") {
       const team = { game:"cs2",name:"Team X",members:[{user_id:"abc"}] };
-      return Response.json({items:[{game:"csgo",name:"Old"},team,...(multiple?[team]:[])]});
+      return Response.json({items:[{game:"csgo",name:"Old"},team,...(multiple?[{...team,name:"Other"}]:[])]});
     }
     if (url.host === "steamcommunity.com") {
       if(status !== 200) return new Response(null,{status});
@@ -1299,7 +1299,7 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   assert.equal(await inventoryValue(env,"private"),"đã ẩn");
   status = 200;
   result.inventory = await inventoryValue(env,id);
-  assert.match(result.inventory,/^10\.00\$ \| [\d.]+₫ \(thiếu giá 1 món\)$/);
+  assert.match(result.inventory,/^10\.00\$ \| [\d.]+₫$/);
   const before = calls;
   assert.equal(await inventoryValue(env,id),result.inventory);
   assert.equal(calls,before);
@@ -1316,4 +1316,11 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   multiple=true;
   saved.clear();
   assert.equal((await proInfo(env,v,player))?.team,undefined);
+  saved.set("steam:inventory:v1:"+id, JSON.stringify("10.00$ | 260.000₫ (thiếu giá 2 món)"));
+  assert.equal(await inventoryValue(env,id),"10.00$ | 260.000₫");
+  saved.set("steam:roster:v1:"+id.slice(-1),JSON.stringify({[id]:{nickname:"ProTag",team:"X",faceit:"abc",path:"live/test.md"}}));
+  assert.equal(await proInfo(env,null,{...player,player_id:"other"},id),undefined);
+  result.pro = await proInfo(env,null,player,id);
+  assert.match(buildSteamEmbed(result).description,/PROTAG.*\(X\) • Pro <:steam_blue:/);
+  assert.doesNotMatch(buildSteamEmbed(result,undefined,id).description,/PROTAG|steam_blue/);
 });

@@ -550,7 +550,7 @@ async function handleSteamCommand(
       inventoryValue(env, request.steam64Id),
     ]);
     result.inventory = inventory;
-    result.pro = await proInfo(env, verified, result.faceit?.player);
+    result.pro = await proInfo(env, verified, result.faceit?.player, request.steam64Id);
     const embed = buildSteamEmbed(result, env.GC_STEAM_ID, env.STEAM_PROFILE_OWNER_ID, verified);
 
     await editOriginalResponse(env, interaction.token, {

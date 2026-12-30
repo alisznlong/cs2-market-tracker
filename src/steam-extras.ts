@@ -1,4 +1,5 @@
 import { fetchExchangeRates } from "./openskin.js";
+import { proBucket } from "./pro-index.js";
 import type { Env } from "./types.js";
 import type { Verification } from "./steam-badges.js";
 
@@ -27,7 +28,6 @@ async function readInventory(steamId: string) {
   const names = new Map<string, string>();
   const seen = new Set<string>();
   let cursor = "";
-  let missing = 0;
   for (let page = 0; ; page++) {
     if (page >= 10) throw Error("Inventory page limit");
     const url = new URL(`https://steamcommunity.com/inventory/${steamId}/730/2?l=english&count=1000`);
@@ -49,7 +49,6 @@ async function readInventory(steamId: string) {
       const amount = Number(asset.amount);
       if (!Number.isSafeInteger(amount) || amount < 1) throw Error("Invalid asset amount");
       if (name) counts.set(name, (counts.get(name) ?? 0) + amount);
-      else missing += amount;
     }
     if (!inv.more_items) break;
     if (!inv.last_assetid || cursor === inv.last_assetid) throw Error("Missing cursor");
@@ -73,28 +72,36 @@ async function readInventory(steamId: string) {
         q?.currency === "USD" && Number.isFinite(q.ask) && Number(q.ask) > 0)?.ask;
       const amount = counts.get(name)!;
       if (price) cents += Math.round(price * 100) * amount;
-      else missing += amount;
     }
   }
   if (!cents) return "chưa có giá";
   const { usdToVnd } = await fetchExchangeRates();
   const vnd = Math.round(cents * usdToVnd / 100).toLocaleString("vi-VN");
-  return `${(cents / 100).toFixed(2)}$ | ${vnd}₫` + (missing ? ` (thiếu giá ${missing} món)` : "");
+  return `${(cents / 100).toFixed(2)}$ | ${vnd}₫`;
 }
 
 export function inventoryValue(env: Env, id: string) {
   return cached(env, "steam:inventory:v1:"+id, day, () => readInventory(id))
+    .then(value => value.replace(/ \(thiếu giá \d+ món\)$/, ""))
     .catch(() => "tạm không tra được");
 }
 
 type Team = { game: string; name?: string; nickname?: string; members?: { user_id: string }[] };
-export type ProInfo = { nickname: string; team?: string };
+export type ProInfo = { nickname: string; team?: string; source?: string; path?: string };
+type Ranked = ProInfo & { faceit: string };
 
 export async function proInfo(env: Env, verified: Verification | null,
-  player?: { player_id: string; nickname: string }): Promise<ProInfo | undefined> {
-  if (!verified || !["Pro", "Semi-pro"].includes(verified.role) ||
-      verified.steam_id === env.STEAM_PROFILE_OWNER_ID) return;
-  const key = "steam:pro:v1:"+verified.steam_id;
+  player?: { player_id: string; nickname: string }, id = verified?.steam_id): Promise<ProInfo | undefined> {
+  if (!id || id === env.STEAM_PROFILE_OWNER_ID || (verified &&
+    (verified.steam_id !== id || !["Pro", "Semi-pro"].includes(verified.role)))) return;
+  const bucket = await env.CATALOG_KV.get<Record<string, Ranked>>(proBucket(id), "json").catch(() => null);
+  const ranked = bucket?.[id];
+  if (ranked && player && ranked.faceit === player.player_id) {
+    const {nickname, team, path, source} = ranked;
+    return {nickname, team, path, source};
+  }
+  if (!verified) return;
+  const key = "steam:pro:v2:"+id;
   return cached<ProInfo>(env, key, day * 30, async () => {
     if (!player?.nickname || !env.FACEIT_API_KEY) throw Error("Missing FACEIT player");
     const response = await fetch(`https://open.faceit.com/data/v4/players/${player.player_id}/teams?limit=100`, {
@@ -104,7 +111,8 @@ export async function proInfo(env: Env, verified: Verification | null,
     const { items } = await response.json<{items: Team[]}>();
     const teams = items.filter(t => t.game === "cs2" &&
       (!t.members?.length || t.members.some(m => m.user_id === player.player_id)));
-    const team = items.length < 100 && teams.length === 1 ? teams[0].name || teams[0].nickname : undefined;
+    const names = new Set(teams.map(t=>t.name || t.nickname).filter(Boolean));
+    const team = items.length < 100 && names.size === 1 ? [...names][0] : undefined;
     return { nickname: player.nickname, team };
   }).catch(() => player?.nickname ? { nickname: player.nickname } : undefined);
 }
