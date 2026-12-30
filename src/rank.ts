@@ -1,7 +1,7 @@
 import type { Env } from "./types.js";
 
 import { bin, connect, fields, fixed, join, mask, num, packet, unpack, view, visitMulti } from "./steam-cm.js";
-import { notifyOwner, requiresLogin, sessionClaims } from "./steam-renew.js";
+import { notifyOwner, requiresLogin, sessionClaims, steamAccount } from "./steam-renew.js";
 export { bin, num, packet } from "./steam-cm.js";
 type Bytes = Uint8Array;
 
@@ -39,33 +39,73 @@ export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_R
   }
 }
 
-export function query(ws: WebSocket, token: string, owner: bigint, id: string, rejected?: () => void): Promise<number | null> {
-  const account = Number(BigInt(id) - base);
+export async function acceptSteamInvites(env: Env, token: string) {
+  if (sessionClaims(token)?.sub !== steamAccount) return;
+  let invalid = false;
+  await query(await connect(), token, BigInt(steamAccount), null, () => { invalid = true; });
+  if (invalid) await notifyOwner(env, "invalid");
+}
+
+// A null target is the scheduled friends-only login. Never launch game 730 there.
+export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void): Promise<number | null> {
+  const target = id === null ? null : BigInt(id);
+  const manageFriends = owner.toString() === steamAccount;
   return new Promise(resolve => {
     let done = false, session = 0, ready = false;
+    let loggedIn = false, listed = false, requested = false;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const incoming = new Set<bigint>();
+    const sent = new Set<bigint>();
+    const waiting = new Set<bigint>();
     let retry: ReturnType<typeof setInterval> | undefined;
     const timeout = setTimeout(() => finish(null), 15000);
     function finish(rating: number | null) {
       if (done) return;
       done = true;
       clearTimeout(timeout);
+      clearTimeout(grace);
       clearInterval(retry);
       resolve(rating);
       try { ws.close(1000); } catch {}
     }
-    function send(type: number, body: Bytes) {
-      const head = join(fixed(1, owner), num(2, session), type === 5452 ? num(3, 730) : new Uint8Array());
+    function send(type: number, body: Bytes, job?: bigint) {
+      const head = join(fixed(1, owner), num(2, session), type === 5452 ? num(3, 730) : new Uint8Array(),
+        job ? fixed(10, job) : new Uint8Array());
       ws.send(packet(type, head, body));
     }
     function gc(type: number, body: Bytes) {
       send(5452, join(num(1, 730), num(2, type | mask), bin(3, packet(type, new Uint8Array(), body))));
+    }
+    function requestProfile() {
+      if (done || requested || !ready || target === null) return;
+      requested = true;
+      gc(9127, join(num(3, Number(target - base)), num(4, 32)));
+    }
+    // Apply all incremental updates in a Multi before acting on its snapshot.
+    function afterFrame() {
+      if (!loggedIn || done) return;
+      if (manageFriends && listed) {
+        for (const peer of incoming) {
+          if (sent.has(peer)) continue;
+          sent.add(peer);
+          waiting.add(peer);
+          send(791, fixed(1, peer), peer);
+        }
+        if (target === null && !waiting.size) return finish(null);
+      }
+      if (ready && !requested) {
+        if (!manageFriends || (listed && !waiting.size)) requestProfile();
+        else grace ??= setTimeout(() => {
+          try { requestProfile(); } catch { finish(null); }
+        }, 3000);
+      }
     }
     async function receive(bytes: Bytes, depth = 0): Promise<void> {
       if (done || depth > 2) return;
       // Steam Multi mixes protobuf and legacy messages (e.g. EMsg 798).
       // Legacy frames have no protobuf header length at offset 4.
       const wireType = view(bytes).getUint32(0, true);
-      if (!(wireType & mask) || ![1, 751, 5453, 757].includes(wireType & ~mask)) return;
+      if (!(wireType & mask) || ![1, 751, 5453, 757, 767, 792].includes(wireType & ~mask)) return;
       const {type, head, body} = unpack(bytes);
       if (type === 1) {
         await visitMulti(body, b => receive(b, depth + 1));
@@ -74,12 +114,38 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string, r
         if (requiresLogin(code)) rejected?.();
         if (code !== 1) return finish(null);
         session = fields(head).numbers[2];
+        loggedIn = true;
+        if (target === null) return;
         send(742, bin(1, fixed(2, 730n)));
         retry = setInterval(() => {
           try { gc(4006, join(num(1, 2000244), num(3, 0), num(4, 0), num(9, 0))); }
           catch { finish(null); }
         }, 1800);
-      } else if (type === 5453) {
+      } else if (type === 767 && manageFriends) {
+        const list = fields(body);
+        if (!list.numbers[1]) {
+          listed = true;
+          incoming.clear();
+        }
+        for (const entry of list.blobs[2] ?? []) {
+          const friend = fields(entry);
+          if (friend.raw[1]?.length !== 8) continue;
+          const peer = view(friend.raw[1]).getBigUint64(0, true);
+          if (peer <= base || peer > base + 4294967295n || peer === owner ||
+              (target !== null && peer !== target)) continue;
+          // Only RequestRecipient (2), never RequestInitiator (4) or suggested users.
+          if (friend.numbers[2] === 2) incoming.add(peer);
+          else {
+            incoming.delete(peer);
+            waiting.delete(peer);
+          }
+        }
+      } else if (type === 792 && manageFriends) {
+        const response = fields(body);
+        const raw = fields(head).raw[11] ?? response.raw[2];
+        if (raw?.length === 8 && waiting.delete(view(raw).getBigUint64(0, true)) && response.numbers[1] !== 1)
+          console.warn("Steam invite response", response.numbers[1]);
+      } else if (type === 5453 && target !== null) {
         const envelope = fields(body);
         if (envelope.numbers[1] !== 730) return;
         const gcType = envelope.numbers[2];
@@ -88,9 +154,8 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string, r
         if (msg.type === 4004 && !ready) {
           ready = true;
           clearInterval(retry);
-          gc(9127, join(num(3, account), num(4, 32)));
         } else if (msg.type === 9128 && ready) {
-          const rating = premier(msg.body, account);
+          const rating = premier(msg.body, Number(target - base));
           if (rating === undefined) return;
           finish(rating);
         }
@@ -101,7 +166,7 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string, r
     }
     let queue = Promise.resolve();
     ws.addEventListener("message", e => {
-      queue = queue.then(() => receive(new Uint8Array(e.data as ArrayBuffer))).catch(() => finish(null));
+      queue = queue.then(() => receive(new Uint8Array(e.data as ArrayBuffer))).then(afterFrame).catch(() => finish(null));
     });
     ws.addEventListener("error", () => finish(null));
     ws.addEventListener("close", () => finish(null));

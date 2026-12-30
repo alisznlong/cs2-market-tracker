@@ -934,3 +934,59 @@ test("Steam renewal is owner-only, deduplicated, encrypted and bound to the look
   await checkExpiry(env);
   assert.equal(messages,2);
 });
+
+import { fields, fixed, join, unpack, view } from "../src/steam-cm.js";
+import { steamAccount } from "../src/steam-renew.js";
+
+test("Steam accepts only current incoming invites and waits before asking GC", async () => {
+  const base = 76561197960265728n;
+  const owner = BigInt(steamAccount);
+  const empty = new Uint8Array();
+  const friend = (peer: bigint, relation: number) => bin(2,join(fixed(1,peer),num(2,relation)));
+  const invite = base + 42n;
+  const snapshot = packet(767,empty,join(num(1,0),
+    friend(invite,2), friend(invite,2), friend(base+43n,2), friend(owner,2),
+    friend(123n,2), friend(base+44n,2),
+    ...[0,1,3,4,5,6,7].map(r => friend(base+BigInt(100+r),r))));
+  const withdrawn = packet(767,empty,join(num(1,1),friend(base+44n,0)));
+  const frame = (data: Uint8Array) => {
+    const size = new Uint8Array(4);
+    view(size).setUint32(0,data.length,true);
+    return join(size,data);
+  };
+  const multi = packet(1,empty,bin(2,join(frame(snapshot),frame(withdrawn))));
+  for (const target of [null, invite.toString(),(base+104n).toString()]) {
+    const ws = new EventTarget();
+    const log: (number|bigint)[] = [];
+    const emit = (data: Uint8Array) => ws.dispatchEvent(new MessageEvent("message",{data}));
+    const gc = (type:number, body:Uint8Array) => emit(packet(5453,empty,join(
+      num(1,730),num(2,type|0x80000000),bin(3,packet(type,empty,body)))));
+    const result = await query(Object.assign(ws,{
+      accept(){}, close(){},
+      send(data: Uint8Array) {
+        const msg = unpack(data);
+        if (msg.type === 5514) {
+          emit(packet(751,num(2,34),num(1,1)));
+          if (target) gc(4004,empty);
+          emit(multi);
+        }
+        if (msg.type === 742) log.push(742);
+        if (msg.type === 791) {
+          const peer = view(fields(msg.body).raw[1]).getBigUint64(0,true);
+          log.push(peer);
+          queueMicrotask(() => {
+            log.push(792);
+            emit(packet(792,fixed(11,peer),join(num(1,1),fixed(2,peer))));
+          });
+        }
+        if (msg.type === 5452) {
+          log.push(5452);
+          gc(9128, bin(2,join(num(1,Number(BigInt(target!) - base)),bin(20,join(num(6,11),num(2,15432))))));
+        }
+      }
+    }) as any,"fake",owner,target);
+    assert.equal(result,target ? 15432 : null);
+    assert.deepEqual(log, target === null ? [invite,base+43n,792,792] :
+      target === invite.toString() ? [742,invite,792,5452] : [742,5452]);
+  }
+});

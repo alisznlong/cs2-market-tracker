@@ -14,6 +14,7 @@ import {
 import { checkPattern, marketMatches, marketPattern, patternChoices, withPattern } from "./patterns.js";
 import { GUIDES } from "./guides.js";
 import { checkExpiry, renew, renewalAction } from "./steam-renew.js";
+import { acceptSteamInvites } from "./rank.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
   buildAllVariantsEmbed,
@@ -619,7 +620,8 @@ async function handleMarketCommand(
 
 export default {
   async scheduled(_event: ScheduledController, env: Env) {
-    await checkExpiry(env);
+    const token = await checkExpiry(env);
+    if (token) await acceptSteamInvites(env, token);
   },
 
   async fetch(

@@ -2,7 +2,7 @@ import type { Env } from "./types.js";
 import { beginQR, pollQR } from "./steam-qr.js";
 
 const owner = "1357518651208503387";
-const steamAccount = "76561198846792573";
+export const steamAccount = "76561198846792573";
 const api = "https://discord.com/api/v10";
 const day = 86400000;
 
@@ -91,10 +91,12 @@ export async function notifyOwner(env: Env, reason: "invalid" | "soon") {
 
 export async function checkExpiry(env: Env) {
   if (!env.STEAM_SESSION_KEY) return;
-  const claims = sessionClaims(await currentSession(env));
+  const token = await currentSession(env);
+  const claims = sessionClaims(token);
   await env.DB.prepare("DELETE FROM steam_renewal WHERE name='pending' AND expires<=?").bind(Date.now()).run();
   if (!claims) await notifyOwner(env, "invalid");
   else if (claims.expires - Date.now() <= day) await notifyOwner(env, "soon");
+  return claims ? token : undefined;
 }
 
 export function renewalAction(actor: string, customId: string) {
