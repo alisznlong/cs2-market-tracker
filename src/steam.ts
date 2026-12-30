@@ -110,6 +110,8 @@ interface CsstCstracker {
 }
 
 export interface PlayerLookupResult {
+  inventory?: string;
+  pro?: import("./steam-extras.js").ProInfo;
   livePremier: number | null;
   gcFriend: boolean;
   steam64Id: string;
@@ -418,8 +420,9 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   const color = hasBan ? 0xef4444 : 0x22c55e;
   const verified = verification?.steam_id === steam64Id && steam64Id !== ownerSteamId ? verification : null;
+  const pro = verified?.role === "Pro" || verified?.role === "Semi-pro" ? result.pro : undefined;
   const playerName =
-    verified?.display_name || summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
+    pro?.nickname || verified?.display_name || summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
   const profileUrl =
     summary?.profileurl || `https://steamcommunity.com/profiles/${steam64Id}`;
 
@@ -429,6 +432,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const friendCode = encodeFriendCode(steam64Id);
   const linkName = playerName.replace(/\s+/g, " ").trim().toUpperCase()
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
+  const team = pro?.team?.replace(/\s+/g, " ").trim().replace(/[\\[\]*_`~|<>]/g, "\\$&");
   const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
     : verified ? ` • ${verified.role} ${badge(verified.role)}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
@@ -441,7 +445,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   ];
   if (faceitUrl) links.unshift(`[Faceit](${faceitUrl})`);
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${roleLabel}`,
+    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${team ? " (" + team + ")" : ""}${roleLabel}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
     "",
@@ -475,6 +479,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
         : `**${gc.player_level}**`;
     cs2Lines.push(`• XP Level: ${levelText}`);
   }
+  if (result.inventory) cs2Lines.push(`• Inventory value: ${result.inventory}`);
   if (gc?.commendations) {
     const f = gc.commendations.friendly ?? 0;
     const l = gc.commendations.leader ?? 0;

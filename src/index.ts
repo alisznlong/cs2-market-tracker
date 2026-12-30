@@ -16,6 +16,7 @@ import { traderMessages } from "./trader.js";
 import { GUIDES } from "./guides.js";
 import { checkExpiry, renew, renewalAction } from "./steam-renew.js";
 import { verification, verifyAction } from "./steam-verify.js";
+import { inventoryValue, proInfo } from "./steam-extras.js";
 import { acceptSteamInvites } from "./rank.js";
 import { loadoutChoices, loadoutMessages, runLoadout } from "./loadout.js";
 import {
@@ -540,13 +541,16 @@ async function handleSteamCommand(
       return;
     }
 
-    const [result, verified] = await Promise.all([
+    const [result, verified, inventory] = await Promise.all([
       lookupSteamPlayer(request.steam64Id, env),
       verification(env, request.steam64Id).catch(() => {
         console.error("Steam verification lookup failed");
         return null;
       }),
+      inventoryValue(env, request.steam64Id),
     ]);
+    result.inventory = inventory;
+    result.pro = await proInfo(env, verified, result.faceit?.player);
     const embed = buildSteamEmbed(result, env.GC_STEAM_ID, env.STEAM_PROFILE_OWNER_ID, verified);
 
     await editOriginalResponse(env, interaction.token, {

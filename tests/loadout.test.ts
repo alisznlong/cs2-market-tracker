@@ -1254,3 +1254,66 @@ test("Steam verification is private, admin-only and keyed by resolved Steam64", 
   env.STEAM_PROFILE_OWNER_ID = id;
   assert.match((await run(2,"verify",{id,name:"B",role:"Pro"})).content,/tích vàng/);
 });
+
+import { inventoryValue, proInfo } from "../src/steam-extras.js";
+
+test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro teams", async t => {
+  const original = globalThis.fetch;
+  t.after(() => {globalThis.fetch = original;});
+  const saved = new Map<string, string>();
+  const ttls: number[] = [];
+  const env = {FACEIT_API_KEY:"test", CATALOG_KV:{
+    async get(k:string) {return JSON.parse(saved.get(k) ?? "null");},
+    async put(k:string,v:string,o:{expirationTtl:number}) {saved.set(k,v);ttls.push(o.expirationTtl);},
+  }} as unknown as Env;
+  const id = "76561197960265743";
+  const result = await lookupSteamPlayer(id, {} as Env);
+  let calls = 0;
+  let status = 200;
+  let multiple = false;
+  globalThis.fetch = async (input,init) => {
+    calls++;
+    const url = new URL(String(input));
+    if (url.host === "open.faceit.com") {
+      const team = { game:"cs2",name:"Team X",members:[{user_id:"abc"}] };
+      return Response.json({items:[{game:"csgo",name:"Old"},team,...(multiple?[team]:[])]});
+    }
+    if (url.host === "steamcommunity.com") {
+      if(status !== 200) return new Response(null,{status});
+      const next = url.searchParams.has("start_assetid");
+      const asset = (assetid:string,classid:string,amount="1")=>({assetid,classid,instanceid:"0",amount});
+      return Response.json({success:1,total_inventory_count:4,more_items:!next,last_assetid:"2",
+        assets:next?[asset("3","a"),asset("4","c")]:[asset("1","a","2"),asset("2","b")],
+        descriptions:["a","b","c"].map(classid=>({classid,instanceid:"0",market_hash_name:classid}))});
+    }
+    if (url.host === "open.er-api.com") return Response.json({rates:{VND:26000,CNY:7}});
+    assert.equal(url.pathname,"/v1/prices/batch");
+    assert.deepEqual(JSON.parse(String(init?.body)).items,["a","b","c"]);
+    const usd = (ask:number)=>({ask,currency:"USD"});
+    return Response.json({data:{a:{csfloat:usd(2),steam:usd(10)},b:{skinport:usd(4)},c:null}});
+  };
+  status = 429;
+  assert.equal(await inventoryValue(env,id),"tạm không tra được");
+  assert.equal(saved.size,0);
+  status = 403;
+  assert.equal(await inventoryValue(env,"private"),"đã ẩn");
+  status = 200;
+  result.inventory = await inventoryValue(env,id);
+  assert.match(result.inventory,/^10\.00\$ \| [\d.]+₫ \(thiếu giá 1 món\)$/);
+  const before = calls;
+  assert.equal(await inventoryValue(env,id),result.inventory);
+  assert.equal(calls,before);
+  const v = {steam_id:id,display_name:"Admin Name",role:"Semi-pro" as const,revision:"1",platforms:"{}"};
+  const player = {player_id:"abc",nickname:"aBc"};
+  assert.equal(await proInfo(env,{...v,role:"VIP"},player),undefined);
+  result.pro = await proInfo(env,v,player);
+  result.gc = {player_level:16};
+  const embed = buildSteamEmbed(result,undefined,undefined,v);
+  assert.match(embed.description,/\[ABC\].*\(Team X\) • Semi-pro <:steam_blue:/);
+  assert.match(embed.fields[0].value,/XP Level: \*\*16\*\*\n• Inventory value: 10\.00/);
+  assert.deepEqual(await proInfo(env,v),result.pro);
+  assert.deepEqual(ttls,[86400,86400,2592000]);
+  multiple=true;
+  saved.clear();
+  assert.equal((await proInfo(env,v,player))?.team,undefined);
+});
