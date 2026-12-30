@@ -1,5 +1,5 @@
 import { fetchLivePremier } from "./rank.js";
-import { badge, socialLinks, type Verification } from "./steam-badges.js";
+import { badge, liquipediaUrl, socialLinks, type Verification } from "./steam-badges.js";
 import { formatPremierRating } from "./premier.js";
 import { currentSession } from "./steam-renew.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
@@ -434,6 +434,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const linkName = playerName.replace(/\s+/g, " ").trim().toUpperCase()
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
   const team = pro?.team?.replace(/\s+/g, " ").trim().replace(/[\\[\]*_`~|<>]/g, "\\$&");
+  const wiki = liquipediaUrl(verified?.liquipedia) || pro?.liquipedia;
   const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
     : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro?.path ? ` • Pro ${badge("Pro")}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
@@ -446,10 +447,9 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   ];
   if (faceitUrl) links.unshift(`[Faceit](${faceitUrl})`);
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${team ? " (" + team + ")" : ""}${roleLabel}`,
+    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
-    ...(pro?.liquipedia ? [`-# [Liquipedia](${pro.liquipedia})`] : []),
     "",
     `• Steam64: \`${steam64Id}\``,
   ];
@@ -466,6 +466,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   // 2. CS2 + CSTracker (2 cột ngang hàng)
   const cs2Lines: string[] = [`${CS2_EMOJI} **CS2**`];
+  if (team) cs2Lines.push(`• Team: ${team}`);
   const rating = result.livePremier ?? leetify?.ranks?.premier;
   if (rating != null && Number.isFinite(rating) && rating > 0) {
     const source = result.livePremier != null ? "live" : "Leetify";

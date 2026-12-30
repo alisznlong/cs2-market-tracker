@@ -1,7 +1,7 @@
 import { fetchExchangeRates } from "./openskin.js";
 import { proBucket } from "./pro-index.js";
 import type { Env } from "./types.js";
-import type { Verification } from "./steam-badges.js";
+import { liquipediaUrl, type Verification } from "./steam-badges.js";
 
 const day = 86400;
 
@@ -94,9 +94,7 @@ function playerPage(row: Ranked) {
   // Older KV entries only stored the permanent revision URL.
   const title = row.wikiTitle || (row.source?.startsWith("https://liquipedia.net/counterstrike/index.php?")
     ? new URL(row.source).searchParams.get("title") : null);
-  if (!title || !title.trim() || /[:#?]|^\.{1,2}$/.test(title.trim())) return;
-  const slug = encodeURIComponent(title.trim().replace(/ /g, "_")).replaceAll("(", "%28").replaceAll(")", "%29");
-  return "https://liquipedia.net/counterstrike/" + slug;
+  return liquipediaUrl(title);
 }
 
 export async function proInfo(env: Env, verified: Verification | null,

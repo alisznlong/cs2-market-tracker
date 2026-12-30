@@ -12,6 +12,13 @@ export interface Verification {
   role: typeof roles[number];
   platforms: string;
   revision: string;
+  liquipedia?: string | null;
+}
+
+export function liquipediaUrl(title?: string | null) {
+  if (!title?.trim() || /[:#?]|^\.{1,2}$/.test(title.trim())) return;
+  const slug = encodeURIComponent(title.trim().replace(/ /g, "_")).replaceAll("(", "%28").replaceAll(")", "%29");
+  return "https://liquipedia.net/counterstrike/" + slug;
 }
 
 export function badge(role: Verification["role"]) {

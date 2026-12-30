@@ -23,6 +23,14 @@ const initialized = new WeakSet<D1Database>();
 async function ensureTable(db: D1Database) {
   if (!initialized.has(db)) {
     await db.prepare(verificationSchema).run();
+    const columns = await db.prepare("PRAGMA table_info(steam_verifications)").all<{name: string}>();
+    if (!columns.results.some(column => column.name === "liquipedia")) {
+      try {
+        await db.prepare("ALTER TABLE steam_verifications ADD COLUMN liquipedia TEXT;").run();
+      } catch (error) {
+        if (!/duplicate column name: liquipedia/i.test(String(error))) throw error;
+      }
+    }
     initialized.add(db);
   }
 }
@@ -34,10 +42,12 @@ export async function verification(env: Env, id: string) {
 
 function modal(custom_id: string, name: string, role: string, keys: string[], handles: Fields = {}) {
   const field = (key: string, label: string, value: string, required: boolean) => ({
-    type: 18, label, component: { type: 4, style: 1, custom_id: key, required, max_length: 48,
+    type: 18, label, component: { type: 4, style: 1, custom_id: key, required, max_length: key === "liquipedia" ? 100 : 48,
       ...(value ? { value } : {}), placeholder: key === "name" ? "Tên hiển thị" : "Username, không nhập đường dẫn" },
   });
   const components = [field("name", "Tên hiển thị", name, true)];
+  if (role === "Pro" || role === "Semi-pro")
+    components.push(field("liquipedia", "Liquipedia • Để trống để tự nhận diện", handles.liquipedia, false));
   if (role === creator) {
     for (const [key, label] of platforms) {
       if (!keys.length || keys.includes(key))
@@ -95,6 +105,8 @@ export async function verifyAction(env: Env, actor: string, type: number, action
     let player = fields.id?.trim();
     if (type === 2) {
       if (!role) return reply(invalid);
+      if (fields.liquipedia && role !== "Pro" && role !== "Semi-pro")
+        return reply("Chỉ Pro và Semi-pro được thêm Liquipedia.");
       for (const token of (fields.platform || "").toLowerCase().split(/[\s,]+/).filter(Boolean)) {
         const entry = platforms.find(([k, label]) => token === k || token === label.toLowerCase());
         if (!entry || role !== creator) return reply("Chỉ Content creator được dùng platform. Chọn tt, yt, fb hoặc tw.");
@@ -136,7 +148,8 @@ export async function verifyAction(env: Env, actor: string, type: number, action
     role = roles[Number(choice)];
     if (!role) return reply(invalid);
     if (type === 3 && op === "role")
-      return modal(prefix+"save:"+suffix+":"+choice, current.display_name, role, [], JSON.parse(current.platforms));
+      return modal(prefix+"save:"+suffix+":"+choice, current.display_name, role, [],
+        { ...JSON.parse(current.platforms), liquipedia: current.liquipedia || "" });
     if (!editing) return reply(invalid);
   }
   if (id === env.STEAM_PROFILE_OWNER_ID) return reply("Hồ sơ Bot owner đã có tích vàng riêng.");
@@ -144,11 +157,14 @@ export async function verifyAction(env: Env, actor: string, type: number, action
   if (!name || name.length > 48) return reply("Tên cần có từ 1 đến 48 ký tự.");
   const handles = role === creator ? handlesFor(fields, keys) : {};
   if (!handles) return reply("Hãy nhập username cho các nền tảng đã chọn, không nhập URL.");
-  const args = [name, role, JSON.stringify(handles), id];
+  const wiki = role === "Pro" || role === "Semi-pro" ? fields.liquipedia?.trim() || null : null;
+  if (wiki && (!/^[\p{L}\p{M}\p{N} _.'()!-]{1,100}$/u.test(wiki) || !/[\p{L}\p{N}]/u.test(wiki)))
+    return reply("Chỉ nhập tên trang Liquipedia, ví dụ Donk. Không nhập URL.");
+  const args = [name, role, JSON.stringify(handles), wiki, id];
   await ensureTable(env.DB);
   const result = editing
-    ? await env.DB.prepare("UPDATE steam_verifications SET display_name=?,role=?,platforms=?,revision=lower(hex(randomblob(8))) WHERE steam_id=? AND revision=?").bind(...args, revision).run()
-    : await env.DB.prepare("INSERT INTO steam_verifications(display_name,role,platforms,steam_id) VALUES(?,?,?,?) ON CONFLICT(steam_id) DO NOTHING").bind(...args).run();
+    ? await env.DB.prepare("UPDATE steam_verifications SET display_name=?,role=?,platforms=?,liquipedia=?,revision=lower(hex(randomblob(8))) WHERE steam_id=? AND revision=?").bind(...args, revision).run()
+    : await env.DB.prepare("INSERT INTO steam_verifications(display_name,role,platforms,liquipedia,steam_id) VALUES(?,?,?,?,?) ON CONFLICT(steam_id) DO NOTHING").bind(...args).run();
   if (!result.meta.changes) return reply(editing ? stale : "Hồ sơ đã có tích. Dùng /steam verify-list để sửa.");
   return reply(`Đã ${editing ? "cập nhật" : "xác minh"} Steam ${id} • ${role} ${badge(role)}.`);
 }

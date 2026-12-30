@@ -110,6 +110,7 @@ export const STEAM_COMMAND = {
         { type: 3, name: "role", description: "Vai trò", required: true,
           choices: roles.map(name => ({ name, value: name })) },
         { type: 3, name: "platform", description: "Content creator • Nhập tt yt fb tw tùy chọn, cách nhau bằng dấu cách", required: false },
+        { type: 3, name: "liquipedia", description: "Pro hoặc Semi-pro • Tên trang Liquipedia của tuyển thủ, ví dụ Donk", required: false, max_length: 100 },
       ],
     },
     { type: 1, name: "verify-list", description: "Admin • Xem, sửa và xóa xác minh Steam riêng tư", options: [] },

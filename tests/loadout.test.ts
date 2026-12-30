@@ -28,7 +28,7 @@ test("Steam branches expose one input and notify only the selected member", () =
       ["player", 1, [["id", 3, true]]],
       ["user", 1, [["member", 6, true]]],
       ["link", 1, [["user", 6, false]]],
-      ["verify", 1, [["id", 3, true], ["name", 3, true], ["role", 3, true], ["platform", 3, false]]],
+      ["verify", 1, [["id", 3, true], ["name", 3, true], ["role", 3, true], ["platform", 3, false], ["liquipedia", 3, false]]],
       ["verify-list", 1, []],
     ],
   );
@@ -1202,7 +1202,7 @@ test("Steam verification is private, admin-only and keyed by resolved Steam64", 
     STEAM_API_KEY: "test", LOADOUT_ADMIN_IDS: "101, 202",
     DB: { prepare(sql: string) {
       const stmt = db.prepare(sql);
-      return { run: () => stmt.run(), bind(...args: any[]) { return {
+      return { run: () => stmt.run(), all: () => ({results:stmt.all()}), bind(...args: any[]) { return {
         first: () => stmt.get(...args), all: () => ({results: stmt.all(...args)}),
         run: () => ({meta: stmt.run(...args)}),
       }; } };
@@ -1251,6 +1251,20 @@ test("Steam verification is private, admin-only and keyed by resolved Steam64", 
   const remove = (await list()).components[0].components[1];
   await run(3,(await run(3,remove.custom_id)).components[0].components[0].custom_id);
   assert.doesNotMatch(await display(),/steam_orange/);
+  const pro = {id,name:"ABC",role:"Pro",liquipedia:"Different_Name"};
+  assert.match((await run(2,"verify",{...pro,role:"VIP"})).content,/Chỉ Pro/);
+  assert.match((await run(2,"verify",{...pro,liquipedia:"https://example.com"})).content,/Không nhập URL/);
+  await run(2,"verify",pro);
+  const manual = (await display()).split("\n")[0];
+  assert.ok(manual.endsWith(" • Pro <:steam_blue:1587948039153258558> • [Liquipedia](https://liquipedia.net/counterstrike/Different_Name)"));
+  profile.pro = {nickname:"ABC",liquipedia:"https://liquipedia.net/counterstrike/Auto"};
+  assert.equal((await display()).split("\n")[0],manual);
+  const editPro = (await list()).components[0].components[0];
+  const semi = (await run(3,editPro.custom_id)).components[0].components[1];
+  const formPro = await run(3,semi.custom_id);
+  assert.equal(formPro.components[1].component.value,pro.liquipedia);
+  await run(5,formPro.custom_id,{name:"ABC",liquipedia:""});
+  assert.match(await display(),/Semi-pro .* • \[Liquipedia\].*\/Auto\)/);
   env.STEAM_PROFILE_OWNER_ID = id;
   assert.match((await run(2,"verify",{id,name:"B",role:"Pro"})).content,/tích vàng/);
 });
@@ -1309,7 +1323,8 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   result.pro = await proInfo(env,v,player);
   result.gc = {player_level:16};
   const embed = buildSteamEmbed(result,undefined,undefined,v);
-  assert.match(embed.description,/\[ABC\].*\(Team X\) • Semi-pro <:steam_blue:/);
+  assert.match(embed.description,/\[ABC\].* • Semi-pro <:steam_blue:/);
+  assert.match(embed.fields[0].value,/Team: Team X/);
   assert.match(embed.fields[0].value,/XP Level: \*\*16\*\*\n• Inventory value: 10\.00/);
   assert.deepEqual(await proInfo(env,v),result.pro);
   assert.deepEqual(ttls,[86400,86400,2592000]);
@@ -1321,7 +1336,7 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
   saved.set("steam:roster:v1:"+id.slice(-1),JSON.stringify({[id]:{nickname:"ProTag",team:"X",faceit:"abc",path:"live/test.md"}}));
   assert.equal(await proInfo(env,null,{...player,player_id:"other"},id),undefined);
   result.pro = await proInfo(env,null,player,id);
-  assert.match(buildSteamEmbed(result).description,/PROTAG.*\(X\) • Pro <:steam_blue:/);
+  assert.match(buildSteamEmbed(result).description,/PROTAG.* • Pro <:steam_blue:/);
   assert.doesNotMatch(buildSteamEmbed(result,undefined,id).description,/PROTAG|steam_blue/);
   assert.doesNotMatch(buildSteamEmbed(result).description,/Valve|Liquipedia|CC BY-SA/);
   for (const info of [
@@ -1331,7 +1346,8 @@ test("Steam inventory pages, quantities, missing prices, cache and FACEIT pro te
     saved.set("steam:roster:v1:"+id.slice(-1),JSON.stringify({[id]:{nickname:"ProTag",faceit:"abc",path:"live/test.md",...info}}));
     result.pro = await proInfo(env,null,player,id);
     const description = buildSteamEmbed(result).description;
-    assert.ok(description.includes("-# [Liquipedia](https://liquipedia.net/counterstrike/Pro_Tag_%28player%29)"));
+    assert.ok(description.split("\n")[0].endsWith(" • [Liquipedia](https://liquipedia.net/counterstrike/Pro_Tag_%28player%29)"));
+    assert.equal(description.match(/\[Liquipedia\]/g)?.length,1);
     assert.doesNotMatch(description,/Valve|contributors|CC BY-SA|oldid/);
   }
 });
