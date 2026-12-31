@@ -335,7 +335,7 @@ async function handleBerryHelpCommand(
     "",
     "### 3. Tra cứu player CS2 — `/steam player`",
     "Nhập **Link Steam**, **Custom ID**, **Steam64 ID**, hoặc **Friend Code** (`XXXXX-XXXX`):",
-    "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / csst.at (.rip) / CSStats.gg / Leetify / cstracker.",
+    "• Xem Steam64, ngày tạo acc, giờ chơi CS2, tình trạng ban + link Steam / FACEIT / CSStats.gg / Leetify / CSRep (csteam) / csst.at (.rip) / cstracker.",
     "• Xem CS2 (Premier, Friend code, XP Level, Commendations), **CSTracker** (Trust Score, VAC Live, Preaim, TTD, Accuracy, AFK, Team damage), **FACEIT** & **Leetify**.",
     "• `/steam link` — Mỗi tài khoản Steam chỉ liên kết với một Discord. Đã tự liên kết thì bấm **Gỡ liên kết Steam** để đổi.",
     "• `/steam-me` xem hồ sơ của mình. `/steam user member:@user` xem hồ sơ người khác. Tra bằng tên Discord hoặc ID Steam đã liên kết sẽ ping người được tra.",

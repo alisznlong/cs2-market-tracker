@@ -78,3 +78,9 @@ From ChatGPT | 2026-12-31 09:06 (GMT+7)
 Đổi tiêu đề /steam và /steam-me sang header ### với emoji Steam mới <:steam:1588010620425605312> do chủ bot cung cấp. Giữ tên đội, liên kết, vai trò và huy hiệu. Đã kiểm tra emoji trên Discord và chạy bộ kiểm thử.
 
 ----
+
+From ChatGPT | 2026-12-31 09:27 (GMT+7)
+
+Thêm CSRep (csteam) trỏ đến https://csrep.gg/player/<steam64>. Chuyển https://static.csrep.gg/assets/logo.webp sang PROJECT_DOCUMENTATION/csrep.png (local), emoji <:csrep:1588020541305004093>. Thứ tự link trong /steam và /steam-me là FACEIT (nếu có) • CSStats.gg • Leetify • CSRep (csteam) • csst.at (.rip) • cstracker. Đã cập nhật /berry-help và kiểm thử hai trường hợp có và không có FACEIT.
+
+----

@@ -376,6 +376,7 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
 const STEAM_EMOJI = "<:steam:1588010620425605312>";
 const OWNER_BADGE = "<:steam_owner_gold:1587942401744441508>";
 const CSSTAT_EMOJI = "<:csst_at:1588012980547887275>";
+const CSREP_EMOJI = "<:csrep:1588020541305004093>";
 const CSSTATS_EMOJI = "<:csstats_gg:1588012983542612131>";
 const CSTRACKER_EMOJI = "<:cstracker:1588011289500717086>";
 const FACEIT_EMOJI = "<:faceit:1584448779099312170>";
@@ -445,9 +446,10 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
     (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
   const links = [
-    `${CSSTAT_EMOJI} [csst.at (.rip)](https://csst.at/profile/${steam64Id})`,
     `${CSSTATS_EMOJI} [CSStats.gg](https://csstats.gg/player/${steam64Id})`,
     `${LEETIFY_EMOJI} [Leetify](https://leetify.com/app/profile/${steam64Id})`,
+    `${CSREP_EMOJI} [CSRep (csteam)](https://csrep.gg/player/${steam64Id})`,
+    `${CSSTAT_EMOJI} [csst.at (.rip)](https://csst.at/profile/${steam64Id})`,
     `${CSTRACKER_EMOJI} [cstracker](https://cstracker.gg/players/${steam64Id})`,
   ];
   if (faceitUrl) links.unshift(`${FACEIT_EMOJI} [FACEIT](${faceitUrl})`);

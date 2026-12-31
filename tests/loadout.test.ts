@@ -1158,7 +1158,13 @@ test("Steam shows FACEIT first only for a linked player, even without stats", as
   const id = "76561197960265743";
   const result = await lookupSteamPlayer(id, {} as Env);
   const links = () => buildSteamEmbed(result).description.split("\n")[1];
-  const base = `<:csst_at:1588012980547887275> [csst.at (.rip)](https://csst.at/profile/${id}) • <:csstats_gg:1588012983542612131> [CSStats.gg](https://csstats.gg/player/${id}) • <:leetify:1584448781867548763> [Leetify](https://leetify.com/app/profile/${id}) • <:cstracker:1588011289500717086> [cstracker](https://cstracker.gg/players/${id})`;
+  const base = [
+    `<:csstats_gg:1588012983542612131> [CSStats.gg](https://csstats.gg/player/${id})`,
+    `<:leetify:1584448781867548763> [Leetify](https://leetify.com/app/profile/${id})`,
+    `<:csrep:1588020541305004093> [CSRep (csteam)](https://csrep.gg/player/${id})`,
+    `<:csst_at:1588012980547887275> [csst.at (.rip)](https://csst.at/profile/${id})`,
+    `<:cstracker:1588011289500717086> [cstracker](https://cstracker.gg/players/${id})`,
+  ].join(" • ");
   assert.equal(links(), base);
   result.faceit = { player: { player_id: "test", nickname: "Berry" }, stats: null };
   assert.equal(links(), `<:faceit:1584448779099312170> [FACEIT](https://www.faceit.com/en/players/Berry) • ${base}`);
