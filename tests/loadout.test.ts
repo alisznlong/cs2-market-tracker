@@ -784,6 +784,10 @@ test("Premier matches account and rank type only", async () => {
   assert.equal(premier(entry(15,6,18), 15), null);
   assert.equal(premier(entry(15,11,0), 15), null);
   assert.equal(premier(Buffer.concat([entry(14,11,20000),entry(15,11,15432)]), 15), 15432);
+  assert.equal(premier(join(entry(15,6,12),entry(15,11,15432)),15),15432);
+  const nested = bin(7,join(num(1,15),num(6,11),num(2,15432)));
+  assert.equal(premier(bin(2,nested),15),15432);
+  assert.equal(premier(bin(2,join(num(1,14),nested)),15),undefined);
   assert.equal(await fetchLivePremier("76561197960265743", {} as any), null);
   assert.ok(!ALL_COMMANDS.some(c => String(c.name) === "rank"));
 });
@@ -1345,4 +1349,51 @@ test("PRO.md distinguishes both tiers on the same Steam account", async () => {
     assert.ok(buildSteamEmbed(result).description.includes("(X) • " + tier + " <:steam_blue:"));
   }
   assert.throws(() => parseProDirectory(row + "VIP"));
+});
+
+test("GC reconnects once, retries an incomplete friend profile and drains queued frames before close", async t => {
+  const owner = "76561197960265999", id = "76561197960265743";
+  const claims = {sub:owner,aud:["client"],exp:4102444800};
+  const env = { GC_STEAM_ID:owner, STEAM_REFRESH_TOKEN:"test."+btoa(JSON.stringify(claims))+".test",
+    LEETIFY_API_KEY:"test" } as Env;
+  let connections = 0, requests = 0;
+  const original = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  globalThis.fetch = async url => {
+    if (String(url).includes("leetify")) return Response.json({ranks:{premier:12345}});
+    if (String(url).includes("ISteamDirectory"))
+      return Response.json({response:{serverlist:[{endpoint:"test.steamserver.net:443"}]}});
+    connections++;
+    const ws = new EventTarget(), empty = new Uint8Array();
+    const emit = (data:Uint8Array) => ws.dispatchEvent(new MessageEvent("message",{data}));
+    const gc = (type:number,body:Uint8Array) => emit(packet(5453,empty,join(
+      num(1,730),num(2,type|0x80000000),bin(3,packet(type,empty,body)))));
+    Object.assign(ws,{
+      accept(){},close(){},
+      send(bytes:Uint8Array) {
+        const {type} = unpack(bytes);
+        if (type===5514) {
+          if (connections===1) return ws.dispatchEvent(new Event("close"));
+          emit(packet(751,num(2,1),num(1,1)));
+          emit(packet(767,empty,bin(2,join(fixed(1,BigInt(id)),num(2,3)))));
+          gc(4004,empty);
+        }
+        if (type===5452) {
+          requests++;
+          gc(9128,bin(2,num(1,15)));
+          if (requests===2) {
+            gc(9128,bin(2,join(num(1,15),bin(20,join(num(6,11),num(2,15432))))));
+            ws.dispatchEvent(new Event("close"));
+          }
+        }
+      }
+    });
+    return Object.assign(new Response(),{webSocket:ws});
+  };
+  const result = await lookupSteamPlayer(id,env);
+  assert.equal(connections,2);
+  assert.equal(requests,2);
+  assert.equal(result.gcFriend,true);
+  assert.equal(result.livePremier,15432);
+  assert.match(buildSteamEmbed(result).fields[0].value,/Premier: .*\(live\)/);
 });

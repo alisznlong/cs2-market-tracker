@@ -1,0 +1,49 @@
+From Antigravity | 2026-12-31 06:08 (GMT+7)
+
+### Tổng hợp thay đổi & dữ liệu mới phát sinh (31/12/2026)
+
+1. **Dữ liệu tuyển thủ CS2 (`PROJECT_DOCUMENTATION/PRO.md`)**
+   - Khởi tạo và mở rộng `PROJECT_DOCUMENTATION/PRO.md` lên **983 tuyển thủ đã xác minh** (**473 Pro** | **510 Semi-pro**).
+   - Chuẩn hóa format 5 cột để tránh nhầm lẫn các Pro đang tụt top VRS thành Semi-pro:
+     `pro alias | Team | Steam profile permanent (steamcommunity.com/profiles/steam64) | Liquipedia link | Pro/Semi-pro`
+   - Commits trên `alisznlong/cs2-market-tracker` (`main`): `ce6e503`, `dcc6af8`, `c549d3b`, `7135dce`.
+
+2. **Bảng tra cứu `src/proPlayers.ts` & Format `/steam` (`src/steam.ts`)**
+   - Tạo `src/proPlayers.ts` (commit `6c9ce1c`) chứa lookup map 983 tuyển thủ (`Steam64 -> { alias, team, liqUrl, tier }`) trích xuất từ `PROJECT_DOCUMENTATION/PRO.md`.
+   - Cập nhật `buildSteamEmbed` trong `src/steam.ts` (commit `dd9db6d`):
+     - Bổ sung fallback từ `PRO_PLAYERS[steam64Id]`.
+     - Khi tra cứu Pro hoặc Semi-pro, dòng tiêu đề trên cùng hiển thị theo format:
+       `:steam: **[Tên Pro](link_steam) (Tên team hiện tại)** • Pro/Semi-pro :steam_blue: • [Liquipedia](link)`
+       (Sử dụng custom emoji `<:steam:1584448785218805881>` và `<:steam_blue:1587948039153258558>`).
+     - Loại bỏ dòng `• Team: ...` ở dưới mục **CS2**.
+
+3. **Cập nhật parser & unit test (`src/pro-index.ts`, `tests/loadout.test.ts`)**
+   - `src/pro-index.ts` (commit `44522db`): Cập nhật `parseProDirectory` để bỏ qua dòng thống kê `Tổng số tuyển thủ đã xác minh...` và hỗ trợ cả định dạng 4 cột lẫn 5 cột (bổ sung `tier?: "Pro" | "Semi-pro"` trong `ProInfo`).
+   - `tests/loadout.test.ts` (commit `4295ddb`): Cập nhật assertion theo format tiêu đề mới `(Team)` và xác nhận không còn `Team: ` trong `fields[0]`.
+   - **Lưu ý cho agent tiếp theo:** `src/pro-index.ts` và `tests/loadout.test.ts` được cập nhật trực tiếp qua GitHub API lên `main`; cần `git pull` nếu làm việc trên bản clone local chưa đồng bộ. Toàn bộ thông tin cấu hình/secret vẫn lưu tại `PROJECT_DOCUMENTATION/SECRET.MD` (không đưa vào tài liệu chia sẻ).
+
+4. **Trạng thái CI/CD & Production**
+   - GitHub Actions run `52857806481` (commit `4295ddb2f7f375d65499cf4fd7ac523f6c25f348`) đã chạy thành công (`completed / success`) cả 4 bước: `Typecheck`, `Test loadouts`, `Deploy to Cloudflare Workers`, và `Register global Discord commands`.
+
+----
+
+From ChatGPT | 2026-12-31 08:40 (GMT+7)
+
+### Quy ước bàn giao chung
+
+- Đọc PROJECT_DOCUMENTATION/FORWARD.md khi bắt đầu. Chỉ nối mục mới ở cuối theo mẫu From tên agent | thời gian export (GMT+7), nội dung và dòng ----. Giữ nguyên mọi dòng đã có. Trước khi đồng bộ, đối chiếu cả GitHub và local để không ghi đè phần mới của người khác.
+- Ghi thay đổi, dữ liệu phát sinh, cách kiểm thử và phần chưa xác nhận. Repo public nên không ghi giá trị secret, token, dữ liệu đăng nhập hay ID của người dùng thử. SECRET.MD vẫn chỉ ở local.
+
+### Đối chiếu dự án và cập nhật từ phiên trước
+
+- So với main e3f8e45, 40 file trùng nội dung sau chuẩn hóa xuống dòng. README.md ở root chỉ có trên GitHub, FORWARD.md ban đầu chỉ có local. Giữ tài liệu vận hành local riêng. Chỉ cho phép PRO.md và FORWARD.md trong PROJECT_DOCUMENTATION lên GitHub.
+- Cập nhật cho ghi chú Antigravity phía trên. Bản e3f8e45 đã gỡ src/proPlayers.ts sau khi đối chiếu đủ 983 hồ sơ và đã dọn 10 khóa KV cũ. PRO.md là nguồn danh sách tự động duy nhất, gồm 473 Pro và 510 Semi-pro. Đọc theo Steam64, dùng cột thứ năm để chọn tích xanh và vai trò. Giữ tùy chỉnh admin trong D1. Lệnh npm run sync:pro tải file từ GitHub về local, không tự ghi đè nếu có khác biệt.
+- Các tính năng Steam đã có gồm inventory OpenSkin cache 24 giờ, Premier màu theo mốc, tên viết hoa kèm liên kết, Team trong ngoặc, tích vàng chủ bot, tích cam VIP, xác minh thủ công và Liquipedia trên dòng tiêu đề. Lệnh /steam verify-list chỉ phản hồi riêng cho admin. Không tự đồng bộ FTP.
+
+### Sửa Premier trong src/rank.ts
+
+- Đọc hết hồ sơ cùng tài khoản trong gói 9128, chỉ nhận rank_type_id 11 và điểm dương. Nếu thiếu account_id ngoài, phải khớp ID trong ranking. Không dùng điểm của tài khoản khác.
+- Khi đã xác nhận bạn bè và chưa có điểm, gửi lại 9127 một lần sau 2,2 giây. Chờ đọc hết gói đang xử lý khi socket đóng. Kết nối lại tối đa một lần nếu socket ngắt trong 7 giây đầu, không đăng nhập lại khi Steam từ chối phiên. Không cache điểm. Leetify vẫn là dự phòng khi không nhận được điểm GC.
+- TypeScript, 22/22 kiểm thử và Wrangler dry-run đạt. Đã thử phiên Steam thật trước và sau sửa với tài khoản được báo lỗi, cả hai lần đều có quan hệ 3 và điểm Premier. Chưa tái hiện được lỗi gián đoạn trên Discord. Có kiểm thử mô phỏng mất kết nối, phản hồi thiếu điểm và dữ liệu đến sát lúc đóng socket.
+
+----

@@ -7,16 +7,19 @@ type Bytes = Uint8Array;
 
 // 9128 PlayersProfile -> MatchmakingGC2ClientHello -> PlayerRankingInfo.
 export function premier(body: Bytes, account: number) {
+  let matched = false;
   for (const entry of fields(body).blobs[2] ?? []) {
     const { numbers, blobs } = fields(entry);
-    if (numbers[1] !== account) continue;
+    if (numbers[1] != null && numbers[1] !== account) continue;
+    if (numbers[1] === account) matched = true;
     for (const raw of [...(blobs[20] ?? []), ...(blobs[7] ?? [])]) {
       const rank = fields(raw).numbers;
-      if (rank[6] === 11 && (!rank[1] || rank[1] === account) && rank[2] > 0) return rank[2];
+      if ((rank[1] || numbers[1]) !== account) continue;
+      matched = true;
+      if (rank[6] === 11 && rank[2] > 0) return rank[2];
     }
-    return null;
   }
-  return undefined;
+  return matched ? null : undefined;
 }
 
 type LivePremier = { rating: number; isFriend: boolean };
@@ -30,11 +33,15 @@ export async function fetchLivePremier(id: string, env: Env, token = env.STEAM_R
       await notifyOwner(env, "invalid");
       return null;
     }
-    const socket = await connect();
-    let invalid = false;
-    const rating = await query(socket, token!, BigInt(claims.sub), id, () => { invalid = true; }, env.GC_STEAM_ID);
-    if (invalid) await notifyOwner(env, "invalid");
-    return rating;
+    const started = Date.now();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let invalid = false, disconnected = false;
+      const rating = await query(await connect(), token!, BigInt(claims.sub), id,
+        () => { invalid = true; }, env.GC_STEAM_ID, () => { disconnected = true; });
+      if (invalid) await notifyOwner(env, "invalid");
+      if (rating || invalid || !disconnected || attempt || Date.now() - started >= 7000) return rating;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -49,13 +56,15 @@ export async function acceptSteamInvites(env: Env, token: string) {
 }
 
 // A null target is the scheduled friends-only login. Never launch game 730 there.
-export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void, steamAccount?: string): Promise<LivePremier | null> {
+export function query(ws: WebSocket, token: string, owner: bigint, id: string | null, rejected?: () => void, steamAccount?: string, disconnected?: () => void): Promise<LivePremier | null> {
   const target = id === null ? null : BigInt(id);
   const manageFriends = owner.toString() === steamAccount;
   return new Promise(resolve => {
     let isFriend = false;
     let done = false, session = 0, ready = false;
-    let loggedIn = false, listed = false, requested = false;
+    let loggedIn = false, listed = false, requests = 0;
+    let retryDue = false;
+    let profileTimer: ReturnType<typeof setTimeout> | undefined;
     let grace: ReturnType<typeof setTimeout> | undefined;
     const incoming = new Set<bigint>();
     const sent = new Set<bigint>();
@@ -67,6 +76,7 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
       done = true;
       clearTimeout(timeout);
       clearTimeout(grace);
+      clearTimeout(profileTimer);
       clearInterval(retry);
       resolve(rating === null ? null : { rating, isFriend });
       try { ws.close(1000); } catch {}
@@ -80,13 +90,23 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
       send(5452, join(num(1, 730), num(2, type | mask), bin(3, packet(type, new Uint8Array(), body))));
     }
     function requestProfile() {
-      if (done || requested || !ready || target === null) return;
-      requested = true;
+      if (done || requests >= 2 || !ready || target === null) return;
+      clearTimeout(grace);
+      requests++;
       gc(9127, join(num(3, Number(target - base)), num(4, 32)));
+      // A fresh login may see an incomplete profile before friendship sync.
+      if (requests === 1) {
+        profileTimer = setTimeout(() => {
+          retryDue = true;
+          if (!isFriend) return;
+          try { requestProfile(); } catch { finish(null); }
+        }, 2200);
+      }
     }
     // Apply all incremental updates in a Multi before acting on its snapshot.
     function afterFrame() {
       if (!loggedIn || done) return;
+      if (retryDue && isFriend && requests === 1) requestProfile();
       if (manageFriends && listed) {
         for (const peer of incoming) {
           if (sent.has(peer)) continue;
@@ -96,7 +116,7 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
         }
         if (target === null && !waiting.size) return finish(null);
       }
-      if (ready && !requested) {
+      if (ready && !requests) {
         if (!manageFriends || (listed && !waiting.size)) requestProfile();
         else grace ??= setTimeout(() => {
           try { requestProfile(); } catch { finish(null); }
@@ -162,10 +182,14 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
         if (msg.type === 4004 && !ready) {
           ready = true;
           clearInterval(retry);
-        } else if (msg.type === 9128 && ready) {
+        } else if (msg.type === 9128 && requests > 0) {
           const rating = premier(msg.body, Number(target - base));
           if (rating === undefined) return;
-          finish(rating);
+          if (rating !== null) return finish(rating);
+          if (requests === 1 && (isFriend || (manageFriends && (!listed || waiting.size)))) return;
+          // Drain later entries in this Multi before falling back.
+          clearTimeout(profileTimer);
+          profileTimer = setTimeout(() => finish(null), 500);
         }
       } else if (type === 757) {
         if (requiresLogin(fields(body).numbers[1])) rejected?.();
@@ -176,8 +200,15 @@ export function query(ws: WebSocket, token: string, owner: bigint, id: string | 
     ws.addEventListener("message", e => {
       queue = queue.then(() => receive(new Uint8Array(e.data as ArrayBuffer))).then(afterFrame).catch(() => finish(null));
     });
-    ws.addEventListener("error", () => finish(null));
-    ws.addEventListener("close", () => finish(null));
+    function onDisconnect() {
+      void queue.then(() => {
+        if (done) return;
+        disconnected?.();
+        finish(null);
+      });
+    }
+    ws.addEventListener("error", onDisconnect);
+    ws.addEventListener("close", onDisconnect);
     try {
       ws.accept();
       send(9805, num(1, 65580));
