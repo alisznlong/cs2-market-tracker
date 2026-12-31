@@ -1185,9 +1185,12 @@ test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer",
     assert.ok(fields().includes("09/02/2020"));
     assert.ok(fields().includes("✅Không có ban"));
     assert.doesNotMatch(fields(),/Trust Factor/);
+    const trackerHeading = `<:cstracker:1588011289500717086> [**CSTracker**](https://cstracker.gg/players/${id})`;
+    assert.ok(fields().includes(trackerHeading));
     result.bans.NumberOfVACBans = 1;
     result.bans.DaysSinceLastBan = 7;
     result.cstracker = {trust_rating:{score:0}};
+    assert.ok(fields().includes(trackerHeading));
     assert.match(fields(),/❌Có ban.*VAC \(1\).*7 ngày trước/);
     assert.match(fields(),/Trust Score: \*\*0%\*\*\n-# Đây là điểm tin cậy.*Trust Factor/);
     result.bans = null;

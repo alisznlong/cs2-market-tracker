@@ -47,3 +47,12 @@ From ChatGPT | 2026-12-31 08:40 (GMT+7)
 - TypeScript, 22/22 kiểm thử và Wrangler dry-run đạt. Đã thử phiên Steam thật trước và sau sửa với tài khoản được báo lỗi, cả hai lần đều có quan hệ 3 và điểm Premier. Chưa tái hiện được lỗi gián đoạn trên Discord. Có kiểm thử mô phỏng mất kết nối, phản hồi thiếu điểm và dữ liệu đến sát lúc đóng socket.
 
 ----
+
+From ChatGPT | 2026-12-31 08:50 (GMT+7)
+
+### Logo CSTracker
+
+- Đã chuyển https://cstracker.gg/favicon.svg thành PNG 128 × 128 ở PROJECT_DOCUMENTATION/cstracker.png (local), tải lên Discord dưới dạng <:cstracker:1588011289500717086>.
+- src/steam.ts dùng logo ở đầu mục CSTracker cho cả hai trường hợp có và thiếu dữ liệu. Giữ link hồ sơ và số trận. Đã kiểm thử trong tests/loadout.test.ts, TypeScript và Wrangler dry-run đạt.
+
+----

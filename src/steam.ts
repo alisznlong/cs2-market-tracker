@@ -504,10 +504,11 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     inline: true,
   });
 
+  const trackerHeading = `<:cstracker:1588011289500717086> [**CSTracker**](https://cstracker.gg/players/${steam64Id})`;
   const ctStats = cstracker?.telemetry?.stats;
   if (cstracker && (cstracker.trust_rating || ctStats)) {
     const ctLines: string[] = [
-      `[**CSTracker**](https://cstracker.gg/players/${steam64Id})${cstracker.telemetry?.match_count ? ` (${cstracker.telemetry.match_count} trận)` : ""}`,
+      `${trackerHeading}${cstracker.telemetry?.match_count ? ` (${cstracker.telemetry.match_count} trận)` : ""}`,
     ];
 
     const line1Parts: string[] = [];
@@ -594,7 +595,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
             : "Chưa có dữ liệu trên CSTracker.";
     fields.push({
       name: "\u200b",
-      value: `[**CSTracker**](https://cstracker.gg/players/${steam64Id})\n${reason}`,
+      value: `${trackerHeading}\n${reason}`,
       inline: true,
     });
   }
