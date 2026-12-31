@@ -1335,3 +1335,14 @@ test("PRO.md resolves profiles by permanent Steam64 without FACEIT or KV", async
   assert.throws(()=>parseProDirectory(line.replace("liquipedia.net","example.org")));
   assert.throws(()=>parseProDirectory(line.replace("/profiles/","/id/")));
 });
+
+test("PRO.md distinguishes both tiers on the same Steam account", async () => {
+  const id = "76561197960265743";
+  const result = await lookupSteamPlayer(id, {} as Env);
+  const row = "Test | X | https://steamcommunity.com/profiles/" + id + " | https://liquipedia.net/counterstrike/Test | ";
+  for (const tier of ["Pro", "Semi-pro"]) {
+    result.pro = parseProDirectory(row + tier).get(id);
+    assert.ok(buildSteamEmbed(result).description.includes("(X) • " + tier + " <:steam_blue:"));
+  }
+  assert.throws(() => parseProDirectory(row + "VIP"));
+});

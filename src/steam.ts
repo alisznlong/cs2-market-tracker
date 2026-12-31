@@ -3,7 +3,6 @@ import { badge, liquipediaUrl, socialLinks, type Verification } from "./steam-ba
 import { formatPremierRating } from "./premier.js";
 import { currentSession } from "./steam-renew.js";
 import { decodeFriendCode, encodeFriendCode } from "./friendcode.js";
-import { PRO_PLAYERS } from "./proPlayers.js";
 import type { Env } from "./types.js";
 
 const STEAM_API_BASE = "https://api.steampowered.com";
@@ -421,9 +420,8 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
 
   const color = hasBan ? 0xef4444 : 0x22c55e;
   const verified = verification?.steam_id === steam64Id && steam64Id !== ownerSteamId ? verification : null;
-  const catalogPro = steam64Id !== ownerSteamId ? PRO_PLAYERS[steam64Id] : undefined;
   const pro = steam64Id !== ownerSteamId && (!verified || verified.role === "Pro" || verified.role === "Semi-pro")
-    ? (result.pro ?? (catalogPro ? { nickname: catalogPro.alias, team: catalogPro.team, liquipedia: catalogPro.liqUrl } : undefined))
+    ? result.pro
     : undefined;
   const playerName =
     pro?.nickname || verified?.display_name || summary?.personaname || leetify?.name || faceit?.player.nickname || steam64Id;
@@ -438,7 +436,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     .replace(/[\\[\]*_`~|<>]/g, "\\$&") || steam64Id;
   const team = pro?.team?.replace(/\s+/g, " ").trim().replace(/[\\[\]*_`~|<>]/g, "\\$&");
   const wiki = liquipediaUrl(verified?.liquipedia) || pro?.liquipedia;
-  const proTier = catalogPro?.tier ?? "Pro";
+  const proTier = pro?.tier ?? "Pro";
   const roleLabel = steam64Id === ownerSteamId ? ` • Bot owner ${OWNER_BADGE}`
     : verified ? ` • ${verified.role} ${badge(verified.role)}` : pro ? ` • ${proTier} ${badge(proTier)}` : "";
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
