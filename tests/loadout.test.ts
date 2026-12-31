@@ -1145,7 +1145,7 @@ test("Steam links the name inline and badges only the configured profile", async
   result.summary = { steamid: id, personaname: "[cs] a_b", profileurl: url };
   const normal = buildSteamEmbed(result, id, other);
   assert.ok(!("title" in normal) && !("url" in normal));
-  const heading = `<:steam:1584448785218805881> **[\\[CS\\] A\\_B](${url})**`;
+  const heading = `## <:steam:1584448785218805881> **[\\[CS\\] A\\_B](${url})**`;
   assert.equal(normal.description.split("\n")[0], heading);
   assert.doesNotMatch(buildSteamEmbed(result).description, /Bot owner|steam_owner_gold/);
   const owner = buildSteamEmbed(result, other, id);
@@ -1154,16 +1154,16 @@ test("Steam links the name inline and badges only the configured profile", async
   assert.ok(buildSteamEmbed(result).description.includes(`[${id}](https://steamcommunity.com/profiles/${id})`));
 });
 
-test("Steam shows Faceit first only for a linked player, even without stats", async () => {
+test("Steam shows FACEIT first only for a linked player, even without stats", async () => {
   const id = "76561197960265743";
   const result = await lookupSteamPlayer(id, {} as Env);
   const links = () => buildSteamEmbed(result).description.split("\n")[1];
-  const base = `[csst.at](https://csst.at/profile/${id}) • [CSStats](https://csstats.gg/player/${id}) • [Leetify](https://leetify.com/app/profile/${id}) • [cstracker](https://cstracker.gg/players/${id})`;
+  const base = `<:csst_at:1588012980547887275> [csst.at (.rip)](https://csst.at/profile/${id}) • <:csstats_gg:1588012983542612131> [CSStats.gg](https://csstats.gg/player/${id}) • <:leetify:1584448781867548763> [Leetify](https://leetify.com/app/profile/${id}) • <:cstracker:1588011289500717086> [cstracker](https://cstracker.gg/players/${id})`;
   assert.equal(links(), base);
   result.faceit = { player: { player_id: "test", nickname: "Berry" }, stats: null };
-  assert.equal(links(), `[Faceit](https://www.faceit.com/en/players/Berry) • ${base}`);
+  assert.equal(links(), `<:faceit:1584448779099312170> [FACEIT](https://www.faceit.com/en/players/Berry) • ${base}`);
   result.faceit.player.faceit_url = "https://www.faceit.com/{lang}/players/Custom";
-  assert.equal(links(), `[Faceit](https://www.faceit.com/en/players/Custom) • ${base}`);
+  assert.equal(links(), `<:faceit:1584448779099312170> [FACEIT](https://www.faceit.com/en/players/Custom) • ${base}`);
 });
 
 test("Steam profile formats playtime, dates, bans and the CSTracker disclaimer", async t => {
@@ -1332,6 +1332,7 @@ test("PRO.md resolves profiles by permanent Steam64 without FACEIT or KV", async
   const result = await lookupSteamPlayer(id, {} as Env);
   result.pro = player;
   const embed = buildSteamEmbed(result);
+  assert.ok(embed.description.startsWith("## <:steam:"));
   assert.ok(embed.description.includes(`(${player.team}) • ${player.tier ?? "Pro"} <:steam_blue:`));
   assert.ok(embed.description.includes("[Liquipedia]("+player.liquipedia+")"));
   assert.ok(!embed.fields[0].value.includes("Team: "));

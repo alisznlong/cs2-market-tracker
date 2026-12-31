@@ -375,6 +375,9 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
 
 const STEAM_EMOJI = "<:steam:1584448785218805881>";
 const OWNER_BADGE = "<:steam_owner_gold:1587942401744441508>";
+const CSSTAT_EMOJI = "<:csst_at:1588012980547887275>";
+const CSSTATS_EMOJI = "<:csstats_gg:1588012983542612131>";
+const CSTRACKER_EMOJI = "<:cstracker:1588011289500717086>";
 const FACEIT_EMOJI = "<:faceit:1584448779099312170>";
 const LEETIFY_EMOJI = "<:leetify:1584448781867548763>";
 const CS2_EMOJI = "<:cs2:1584451644085637241>";
@@ -442,16 +445,16 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const faceitUrl = faceit?.player.faceit_url?.replace("{lang}", "en") ||
     (faceit?.player.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(faceit.player.nickname)}` : null);
   const links = [
-    `[csst.at](https://csst.at/profile/${steam64Id})`,
-    `[CSStats](https://csstats.gg/player/${steam64Id})`,
-    `[Leetify](https://leetify.com/app/profile/${steam64Id})`,
-    `[cstracker](https://cstracker.gg/players/${steam64Id})`,
+    `${CSSTAT_EMOJI} [csst.at (.rip)](https://csst.at/profile/${steam64Id})`,
+    `${CSSTATS_EMOJI} [CSStats.gg](https://csstats.gg/player/${steam64Id})`,
+    `${LEETIFY_EMOJI} [Leetify](https://leetify.com/app/profile/${steam64Id})`,
+    `${CSTRACKER_EMOJI} [cstracker](https://cstracker.gg/players/${steam64Id})`,
   ];
-  if (faceitUrl) links.unshift(`[Faceit](${faceitUrl})`);
+  if (faceitUrl) links.unshift(`${FACEIT_EMOJI} [FACEIT](${faceitUrl})`);
   const isProOrSemi = steam64Id !== ownerSteamId && (verified?.role === "Pro" || verified?.role === "Semi-pro" || Boolean(pro));
   const teamSuffix = isProOrSemi && team ? ` (${team})` : "";
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
+    `## ${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
     "",
@@ -504,7 +507,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     inline: true,
   });
 
-  const trackerHeading = `<:cstracker:1588011289500717086> [**CSTracker**](https://cstracker.gg/players/${steam64Id})`;
+  const trackerHeading = `${CSTRACKER_EMOJI} [**CSTracker**](https://cstracker.gg/players/${steam64Id})`;
   const ctStats = cstracker?.telemetry?.stats;
   if (cstracker && (cstracker.trust_rating || ctStats)) {
     const ctLines: string[] = [
@@ -613,7 +616,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
     const lt = faceit.stats?.lifetime;
 
     const faceitLines: string[] = [
-      `${FACEIT_EMOJI} **Faceit:** [${faceit.player.nickname}](${faceitUrl})`,
+      `${FACEIT_EMOJI} **FACEIT:** [${faceit.player.nickname}](${faceitUrl})`,
     ];
     if (cs2?.skill_level != null) {
       const levelDisplay =
@@ -639,7 +642,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   } else {
     fields.push({
       name: "\u200b",
-      value: `${FACEIT_EMOJI} **Faceit**\nChưa liên kết hoặc không có dữ liệu.`,
+      value: `${FACEIT_EMOJI} **FACEIT**\nChưa liên kết hoặc không có dữ liệu.`,
       inline: true,
     });
   }

@@ -56,3 +56,13 @@ From ChatGPT | 2026-12-31 08:50 (GMT+7)
 - src/steam.ts dùng logo ở đầu mục CSTracker cho cả hai trường hợp có và thiếu dữ liệu. Giữ link hồ sơ và số trận. Đã kiểm thử trong tests/loadout.test.ts, TypeScript và Wrangler dry-run đạt.
 
 ----
+
+From ChatGPT | 2026-12-31 08:57 (GMT+7)
+
+### Tiêu đề và logo liên kết Steam
+
+- Chuyển https://csst.at/assets/favicon.svg sang PROJECT_DOCUMENTATION/csstat.png 128×128 local. Discord dùng <:csst_at:1588012980547887275> và <:csstats_gg:1588012983542612131> từ csstats.png do chủ dự án cung cấp.
+- src/steam.ts dùng tiêu đề ## cho hồ sơ Steam và Pro. Các link đều có logo bên trái theo thứ tự FACEIT (nếu có), csst.at (.rip), CSStats.gg, Leetify, cstracker. Giữ URL động theo người được tra. Đồng bộ nhãn trong /berry-help.
+- TypeScript, 22/22 kiểm thử và Wrangler dry-run đạt.
+
+----
