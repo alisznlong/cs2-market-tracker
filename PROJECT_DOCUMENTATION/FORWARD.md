@@ -66,3 +66,9 @@ From ChatGPT | 2026-12-31 08:57 (GMT+7)
 - TypeScript, 22/22 kiểm thử và Wrangler dry-run đạt.
 
 ----
+
+From ChatGPT | 2026-12-31 09:00 (GMT+7)
+
+Bỏ header ## trên dòng tên Steam và Pro vì gây lỗi hiển thị icon. Giữ tên in đậm có link, đội, huy hiệu, Liquipedia và toàn bộ logo dịch vụ. Đã kiểm thử tiêu đề ở cả hai loại hồ sơ.
+
+----

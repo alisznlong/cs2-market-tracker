@@ -454,7 +454,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const isProOrSemi = steam64Id !== ownerSteamId && (verified?.role === "Pro" || verified?.role === "Semi-pro" || Boolean(pro));
   const teamSuffix = isProOrSemi && team ? ` (${team})` : "";
   const steamLines: string[] = [
-    `## ${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
+    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
     "",
