@@ -373,7 +373,7 @@ function formatBanStatus(bans: SteamPlayerBans | null): string {
   return `❌Có ban — **${flags.join(", ")}**${days}`;
 }
 
-const STEAM_EMOJI = "<:steam:1584448785218805881>";
+const STEAM_EMOJI = "<:steam:1588010620425605312>";
 const OWNER_BADGE = "<:steam_owner_gold:1587942401744441508>";
 const CSSTAT_EMOJI = "<:csst_at:1588012980547887275>";
 const CSSTATS_EMOJI = "<:csstats_gg:1588012983542612131>";
@@ -454,7 +454,7 @@ export function buildSteamEmbed(result: PlayerLookupResult, gcSteamId?: string, 
   const isProOrSemi = steam64Id !== ownerSteamId && (verified?.role === "Pro" || verified?.role === "Semi-pro" || Boolean(pro));
   const teamSuffix = isProOrSemi && team ? ` (${team})` : "";
   const steamLines: string[] = [
-    `${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
+    `### ${STEAM_EMOJI} **[${linkName}](${profileUrl})**${teamSuffix}${roleLabel}${wiki ? " • [Liquipedia](" + wiki + ")" : ""}`,
     ...(verified ? socialLinks(verified) : []),
     links.join(" • "),
     "",

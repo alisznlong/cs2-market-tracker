@@ -72,3 +72,9 @@ From ChatGPT | 2026-12-31 09:00 (GMT+7)
 Bỏ header ## trên dòng tên Steam và Pro vì gây lỗi hiển thị icon. Giữ tên in đậm có link, đội, huy hiệu, Liquipedia và toàn bộ logo dịch vụ. Đã kiểm thử tiêu đề ở cả hai loại hồ sơ.
 
 ----
+
+From ChatGPT | 2026-12-31 09:06 (GMT+7)
+
+Đổi tiêu đề /steam và /steam-me sang header ### với emoji Steam mới <:steam:1588010620425605312> do chủ bot cung cấp. Giữ tên đội, liên kết, vai trò và huy hiệu. Đã kiểm tra emoji trên Discord và chạy bộ kiểm thử.
+
+----

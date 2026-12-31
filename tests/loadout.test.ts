@@ -1145,7 +1145,7 @@ test("Steam links the name inline and badges only the configured profile", async
   result.summary = { steamid: id, personaname: "[cs] a_b", profileurl: url };
   const normal = buildSteamEmbed(result, id, other);
   assert.ok(!("title" in normal) && !("url" in normal));
-  const heading = `<:steam:1584448785218805881> **[\\[CS\\] A\\_B](${url})**`;
+  const heading = `### <:steam:1588010620425605312> **[\\[CS\\] A\\_B](${url})**`;
   assert.equal(normal.description.split("\n")[0], heading);
   assert.doesNotMatch(buildSteamEmbed(result).description, /Bot owner|steam_owner_gold/);
   const owner = buildSteamEmbed(result, other, id);
@@ -1332,7 +1332,7 @@ test("PRO.md resolves profiles by permanent Steam64 without FACEIT or KV", async
   const result = await lookupSteamPlayer(id, {} as Env);
   result.pro = player;
   const embed = buildSteamEmbed(result);
-  assert.ok(embed.description.startsWith("<:steam:"));
+  assert.ok(embed.description.startsWith("### <:steam:1588010620425605312> "));
   assert.ok(embed.description.includes(`(${player.team}) • ${player.tier ?? "Pro"} <:steam_blue:`));
   assert.ok(embed.description.includes("[Liquipedia]("+player.liquipedia+")"));
   assert.ok(!embed.fields[0].value.includes("Team: "));
