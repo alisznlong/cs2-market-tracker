@@ -84,3 +84,14 @@ From ChatGPT | 2026-12-31 09:27 (GMT+7)
 Thêm CSRep (csteam) trỏ đến https://csrep.gg/player/<steam64>. Chuyển https://static.csrep.gg/assets/logo.webp sang PROJECT_DOCUMENTATION/csrep.png (local), emoji <:csrep:1588020541305004093>. Thứ tự link trong /steam và /steam-me là FACEIT (nếu có) • CSStats.gg • Leetify • CSRep (csteam) • csst.at (.rip) • cstracker. Đã cập nhật /berry-help và kiểm thử hai trường hợp có và không có FACEIT.
 
 ----
+
+From ChatGPT | 2027-01-01 14:49 (GMT+7)
+
+### Bàn giao cấu hình
+
+- Mã bot tại 98b389b, Worker a51abb7b-9a7d-4cc4-8cd4-771181747b9e. Không thay đổi mã chạy, không đổi key hoặc cấu hình dịch vụ.
+- Đọc PROJECT_DOCUMENTATION/23_CONFIGURATION_HANDOFF.md tại máy dự án. SECRET.MD là bản rõ riêng của chủ dự án. Kho DPAPI đã bổ sung STEAM_PROFILE_OWNER_ID. 16 mục được đối chiếu bằng giải mã trong bộ nhớ, kèm 3 thông số FTP và 7 dòng định danh.
+- Đối chiếu được tên của 12 secret và hai biến công khai trên Worker. GitHub Actions không cho liệt kê secret/variable bằng quyền hiện tại, dùng hai workflow làm danh mục. Không suy diễn token local còn hiệu lực chỉ vì có tên trên dịch vụ.
+- Gói --context gồm tài liệu, cấu hình và công cụ khôi phục. Không chứa bản xuất D1, KV, thư mục EXPORT, node_modules hay cache Wrangler. Không tự động đồng bộ FTP. Không đưa giá trị bí mật, khóa giải mã hay gói sao lưu lên GitHub công khai.
+
+----
